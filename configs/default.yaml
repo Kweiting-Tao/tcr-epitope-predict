@@ -1,0 +1,171 @@
+# =============================================================================
+# TCR-Epitope Prediction Pipeline Configuration
+# =============================================================================
+
+# --- Data Acquisition & Cleaning ---
+data:
+  databases:
+    # Training databases
+    vdjdb:
+      url: "https://vdjdb.cdr3.net/vdjdb/vdjdb_full.txt"
+      role: training
+      description: "VDJdb - curated TCR specificity database"
+    mcpas:
+      url: "https://friedmanlab.weizmann.ac.il/McPAS-TCR/McPAS-TCR.csv"
+      role: training
+      description: "McPAS-TCR - pathology-associated TCR database"
+    # Validation database (independent)
+    iedb:
+      url: "https://www.iedb.org/downloader.php?file_name=doc/tcell_receptor_table_export.zip"
+      role: validation
+      description: "IEDB - Immune Epitope Database (independent validation)"
+
+  filters:
+    species: "HomoSapiens"
+    chain_type: "paired"        # paired alpha-beta only
+    min_cdr3_length: 6
+    min_epitope_length: 7
+    max_epitope_length: 25
+    mhc_class: ["MHCI", "MHCII"]
+    remove_duplicates: true
+    dedup_columns: ["cdr3a", "cdr3b", "epitope", "hla_allele"]
+    min_tcrs_per_epitope: 10    # minimum TCR observations per epitope
+
+  # Negative sampling strategy (critical per Nature Methods 2025)
+  negative_sampling:
+    strategy: "shuffle_epitope"   # shuffle epitope-TCR assignments
+    ratio: 1.0                    # neg:pos ratio
+    seed: 42
+
+# --- StitchR Full-Length Reconstruction ---
+stitchr:
+  species: "human"
+  receptor: "AB"                  # alpha-beta
+  additional_genes: null
+  link_sequences: true
+
+# --- Embedding Methods ---
+embedding:
+  # Epitope embeddings
+  epitope:
+    methods:
+      - name: "blosum62"
+        description: "Position-wise BLOSUM62 mean encoding"
+        params:
+          normalize: true
+      - name: "esm2"
+        description: "ESM-2 protein language model"
+        params:
+          model_id: "facebook/esm2_t6_8M_UR50D"
+          batch_size: 64
+          pooling: "mean"
+          normalize: true
+      # tfidf (k-mer TF-IDF, k=3) — DISABLED.
+      # On old random-split run, LR AUC was 0.581/0.599 vs blosum62 0.585/0.604
+      # and esm2 0.583/0.600 — no signal gain, but 1499 dims vs ~20/~320.
+      # Kept in code (`embed_kmer_bow`) for reproducibility; not used in pipeline.
+      # - name: "tfidf"
+      #   description: "k-mer TF-IDF weighted (k=3, L2-normalised)"
+      #   params:
+      #     k: 3
+      #     normalize: true
+      #     use_tfidf: true
+
+  # TCR embeddings
+  tcr:
+    methods:
+      - name: "blosum62"
+        description: "CDR3 alpha+beta BLOSUM62 concatenated"
+        params:
+          normalize: true
+      - name: "esm2"
+        description: "ESM-2 on full-length TCR (from stitchr)"
+        params:
+          model_id: "facebook/esm2_t6_8M_UR50D"
+          batch_size: 32
+          pooling: "mean"
+          normalize: true
+      # TCRdist disabled: OOM on large datasets (>50k rows)
+      # Uncomment to enable on smaller datasets or machines with >16GB RAM
+      # - name: "tcrdist"
+      #   description: "TCRdist3 prototype-based features"
+      #   params:
+      #     n_prototypes: 50
+      #     chains: ["alpha", "beta"]
+
+# --- UMAP Visualization ---
+umap:
+  n_neighbors: 15
+  min_dist: 0.1
+  metric: "cosine"
+  n_components: 2
+  random_state: 42
+  top_n_epitopes: 15            # Only color top N epitopes in UMAP; rest = "Other"
+  color_by:
+    - "epitope"
+    - "hla_allele"
+    - "source_db"
+    - "epitope_length"
+
+# --- ML Models ---
+models:
+  classical:
+    logistic_regression:
+      enabled: true
+      C: [0.01, 0.1, 1.0, 10.0]
+      max_iter: 1000
+      solver: "lbfgs"
+    random_forest:
+      enabled: false              # TEMPORARILY DISABLED — too slow; re-enable after fast sweep
+      n_estimators: [100, 300, 500]
+      max_depth: [10, 20, null]
+      min_samples_leaf: [1, 5, 10]
+    fast_mlp:
+      enabled: true               # NetTCR-style small MLP on top of precomputed embeddings
+      hidden_dims: [128, 64]
+      max_iter: 60                # epochs; early-stopping cuts short
+      learning_rate_init: 0.001
+      batch_size: 256
+      dropout_alpha: 0.0001       # L2 ("alpha" in sklearn MLPClassifier)
+      early_stopping: true
+      validation_fraction: 0.1
+
+  bayesian:
+    bnn:
+      enabled: true
+      hidden_dims: [128, 64]
+      num_epochs: 100           # mini-batch SVI: each epoch = many updates
+      learning_rate: 0.001      # smaller lr now that we mini-batch
+      batch_size: 1024          # mini-batch SVI batch size
+      num_samples: 100          # posterior samples for prediction
+      guide: "AutoDiagonalNormal"
+
+  external:
+    nettcr:
+      version: "2.2"
+      # NetTCR-2.2 requires paired alpha-beta CDR3 + peptide
+      max_peptide_length: 11
+
+# --- Evaluation ---
+evaluation:
+  metrics:
+    - "roc_auc"
+    - "average_precision"
+    - "f1"
+    - "accuracy"
+    - "mcc"                       # Matthews correlation coefficient
+  cross_validation:
+    strategy: "epitope_grouped"   # group by epitope to avoid data leakage
+    split_strategy: "epitope_disjoint"  # "random" or "epitope_disjoint" (final train/test split)
+    n_splits: 5
+    test_size: 0.2
+  independent_validation:
+    database: "iedb"              # held-out DB for final evaluation
+
+# --- General ---
+general:
+  seed: 42
+  n_jobs: -1
+  device: "auto"                  # auto | cuda | cpu | mps
+  output_dir: "results"
+  log_level: "INFO"

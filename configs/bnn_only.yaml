@@ -1,0 +1,102 @@
+# BNN-only override config.
+#
+# Loads everything from default.yaml conceptually — but click's _load_config
+# reads ONE file, so this file is a full copy-over. The only differences vs
+# default.yaml are the `enabled` flags under models.classical and the BNN
+# hyperparameters.
+#
+# Usage:
+#   tcr-predict -c configs/bnn_only.yaml predict \
+#       -i data/results/embeddings \
+#       -o data/results/predictions_bnn_only \
+#       --data-file data/processed/tcr_full_length.tsv \
+#       --split-strategy epitope_disjoint
+
+general:
+  seed: 42
+  n_jobs: -1
+  device: "auto"
+  log_level: "INFO"
+
+data:
+  databases:
+    - name: "vdjdb"
+    - name: "mcpas"
+    - name: "iedb"
+  filters:
+    chain_type: "paired"
+    min_cdr3_length: 6
+    min_epitope_length: 7
+    max_epitope_length: 25
+    min_tcrs_per_epitope: 10
+    remove_duplicates: true
+    dedup_columns: ["cdr3a", "cdr3b", "epitope"]
+  negative_sampling:
+    strategy: "shuffle_epitope"
+    ratio: 1.0
+    seed: 42
+
+stitchr:
+  species: "human"
+
+embedding:
+  epitope:
+    methods:
+      - name: "blosum62"
+      - name: "esm2"
+        params:
+          model_id: "facebook/esm2_t6_8M_UR50D"
+          batch_size: 64
+          pooling: "mean"
+          normalize: true
+      # tfidf DROPPED — no signal gain, ~75x wider than blosum62
+  tcr:
+    methods:
+      - name: "blosum62"
+      - name: "esm2"
+        params:
+          model_id: "facebook/esm2_t6_8M_UR50D"
+          batch_size: 32
+          pooling: "mean"
+          normalize: true
+
+umap:
+  n_neighbors: 15
+  min_dist: 0.1
+  metric: "cosine"
+  n_components: 2
+  random_state: 42
+  top_n_epitopes: 15
+
+models:
+  classical:
+    logistic_regression:
+      enabled: false             # SKIPPED — keep previous run's LR results
+    random_forest:
+      enabled: false
+    fast_mlp:
+      enabled: false             # SKIPPED — keep previous run's FastMLP results
+  bayesian:
+    bnn:
+      enabled: true
+      hidden_dims: [128, 64]
+      num_epochs: 100
+      learning_rate: 0.001
+      batch_size: 1024
+      num_samples: 100
+      guide: "AutoDiagonalNormal"
+
+evaluation:
+  metrics:
+    - "roc_auc"
+    - "average_precision"
+    - "f1"
+    - "accuracy"
+    - "mcc"
+  cross_validation:
+    strategy: "epitope_grouped"
+    split_strategy: "epitope_disjoint"
+    n_splits: 5
+    test_size: 0.2
+  independent_validation:
+    database: "iedb"

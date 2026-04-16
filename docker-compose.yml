@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  pipeline:
+    build: .
+    image: ktao87/tcr-epitope-predict:latest
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+      - ./configs:/app/configs
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: ["run-all", "-c", "configs/default.yaml"]
+
+  # GPU-enabled service for embedding and prediction
+  pipeline-gpu:
+    build: .
+    image: ktao87/tcr-epitope-predict:latest
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+      - ./configs:/app/configs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - PYTHONUNBUFFERED=1
+      - CUDA_VISIBLE_DEVICES=0
+    command: ["run-all", "-c", "configs/default.yaml"]
+
+  # Nextflow execution
+  nextflow:
+    build: .
+    image: ktao87/tcr-epitope-predict:latest
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: ["nextflow"]
+    command: ["run", "main.nf", "-profile", "docker"]

@@ -1,0 +1,45 @@
+name: tcr-epitope-predict
+channels:
+  - conda-forge
+  - bioconda
+  - pytorch
+  - defaults
+
+dependencies:
+  - python=3.11
+  - numpy>=1.26
+  - pandas>=2.1
+  - polars>=0.20
+  - pyarrow>=14
+  - scikit-learn>=1.4
+  - scipy>=1.12
+  - pytorch>=2.1
+  - biopython>=1.83
+  - matplotlib>=3.8
+  - seaborn>=0.13
+  - plotly>=5.18
+  - umap-learn>=0.5
+  - hdbscan>=0.8
+  - click>=8.1
+  - pyyaml>=6.0
+  - requests>=2.31
+  - tqdm>=4.66
+
+  # Dev tools
+  - pytest>=7.4
+  - pytest-cov>=4.1
+  - black>=24.0
+  - ruff>=0.2
+  - mypy>=1.8
+  - pre-commit>=3.6
+  - jupyterlab>=4.0
+
+  # pip-only packages
+  - pip:
+    - fair-esm>=2.0
+    - pyro-ppl>=1.9
+    - tcrdist3>=0.2
+    - pwseqdist>=0.6
+    - stitchr>=1.0
+    - kaleido>=0.2
+    - transformers>=4.36

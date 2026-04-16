@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tcr-epitope-predict"
+version = "0.1.0"
+description = "A reproducible pipeline for TCR-epitope binding prediction using multiple embedding strategies and ML models"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [
+    {name = "Kuiting Tao", email = "kuiting.tao@gmail.com"},
+]
+keywords = ["TCR", "epitope", "immunoinformatics", "machine-learning", "binding-prediction"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+]
+
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "polars>=0.20",
+    "pyarrow>=14",
+    "scikit-learn>=1.4",
+    "scipy>=1.12",
+    "torch>=2.1",
+    "transformers>=4.36",
+    "fair-esm>=2.0",
+    "umap-learn>=0.5",
+    "hdbscan>=0.8",
+    "plotly>=5.18",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    "biopython>=1.83",
+    "pyro-ppl>=1.9",
+    "tcrdist3>=0.2",
+    "pwseqdist>=0.6",
+    "click>=8.1",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "requests>=2.31",
+    "kaleido>=0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "black>=24.0",
+    "ruff>=0.2",
+    "mypy>=1.8",
+    "pre-commit>=3.6",
+]
+
+[project.scripts]
+tcr-predict = "tcr_epitope.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ktao87/tcr-epitope-predict"
+Repository = "https://github.com/ktao87/tcr-epitope-predict"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"

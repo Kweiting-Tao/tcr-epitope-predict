@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Environment
+.env
+.venv/
+env/
+venv/
+
+# Data (large files - tracked with DVC or downloaded)
+data/raw/*.csv
+data/raw/*.tsv
+data/raw/*.txt
+data/raw/*.zip
+data/processed/*.tsv
+data/processed/*.parquet
+data/results/
+
+# Model checkpoints
+models/*.pt
+models/*.pkl
+*.npy
+*.npz
+*.pkl
+*.parquet
+
+# Nextflow
+.nextflow/
+.nextflow.log*
+work/
+results/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coverage
+.coverage
+htmlcov/
+coverage.xml

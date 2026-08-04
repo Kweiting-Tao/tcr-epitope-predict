@@ -1,74 +1,73 @@
-# TCR-Epitope Binding Prediction Pipeline
+# TCR–Epitope Prediction — Reproducibility Pipeline
 
-A reproducible bioinformatics pipeline for predicting T-cell receptor (TCR) specificity to peptide epitopes, using multiple sequence embedding strategies and machine learning models.
+Research code for TCR–epitope binding prediction, built from a 22.5 ECTS UCPH MSc course project (12/12) and a later reproducibility extension. This work is **not an MSc thesis**.
 
-## Overview
+The main scientific lesson is methodological: performance changed sharply when the evaluation moved from a leakage-sensitive random split to unseen-epitope and independent-dataset tests.
 
-This pipeline addresses a core challenge in computational immunology: predicting which TCRs bind to specific peptide epitopes. It integrates data from three major public TCR databases, applies multiple embedding methods, and benchmarks several ML approaches including a Bayesian Neural Network for uncertainty quantification.
+## Scope
 
-### Pipeline Architecture
+| Stage | Data | Purpose |
+|---|---|---|
+| Original assessed project | approximately 31,900 paired TCR–epitope sequences | sequence representations, classical/deep models, grouped validation, calibration and uncertainty analysis |
+| Later reproducibility extension | 60,270 positive pairs across 275 epitopes; approximately 120,540 pairs after 1:1 shuffled-epitope negatives | audit leakage, negative construction and dataset shift |
+| Independent evaluation | 986 IEDB pairs | test transfer beyond the VDJdb + McPAS-TCR development data |
 
+The stages above use different cohorts and should not be collapsed into one dataset count.
+
+## Evaluation summary
+
+| Evaluation regime | ROC-AUC | Interpretation |
+|---|---:|---|
+| Random 80/20 split | approximately 0.94 | leakage-sensitive reference; the same epitope identities can occur in train and test |
+| Internal epitope-disjoint split | approximately 0.77–0.81 | single-split internal result; the held-out distribution was concentrated and is not a universal benchmark |
+| External IEDB evaluation | approximately 0.49–0.52 | near chance across tested model/feature combinations; external generalisation was not established |
+
+These values summarize the project evaluation outputs. They should not be compared directly with published headline scores unless the split, negative construction and source composition are matched.
+
+## Pipeline
+
+```text
+VDJdb + McPAS-TCR
+        │
+        ├── harmonisation and paired-chain reconstruction (Stitchr)
+        ├── BLOSUM62 / ESM-2 / k-mer / TCRdist-derived features
+        ├── logistic regression / random forest / FastMLP / Bayesian NN
+        └── random, epitope-disjoint and external evaluation
+                                      │
+                                      └── ranking, calibration, uncertainty and failure analysis
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                    TCR-Epitope Predict Pipeline                  │
-├─────────┬────────────┬──────────┬────────────┬─────────────────┤
-│  Data   │  StitchR   │Embedding │ Prediction │   Evaluation    │
-│Ingestion│ Assembly   │          │            │                 │
-├─────────┼────────────┼──────────┼────────────┼─────────────────┤
-│ VDJdb   │ V/J gene → │ BLOSUM62 │ Logistic   │ ROC / PR curves │
-│ McPAS   │ Full-length│ ESM-2    │ Regression │ Model heatmap   │
-│ IEDB    │ TCR seqs   │ k-mer    │ Random     │ BNN uncertainty │
-│(train/  │            │ TCRdist3 │ Forest     │ Cross-DB valid. │
-│ valid)  │            │          │ BNN (Pyro) │                 │
-│         │            │  + UMAP  │ NetTCR-2.2 │                 │
-└─────────┴────────────┴──────────┴────────────┴─────────────────┘
-```
 
-### Key Design Decisions
+The repository contains:
 
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| **Workflow engine** | Nextflow DSL2 | Industry standard in EU biotech/pharma; nf-core compatible |
-| **Training data** | VDJdb + McPAS | Similar curation, good epitope coverage |
-| **Validation data** | IEDB (held-out) | Independent curation prevents data leakage |
-| **Primary embedding** | BLOSUM62 | Outperforms PLMs per Briefings in Bioinformatics 2025 |
-| **Comparison embedding** | ESM-2 | State-of-the-art PLM for protein sequences |
-| **Uncertainty** | BNN via Pyro | Calibrated confidence for clinical relevance |
-| **CV strategy** | Epitope-grouped | Prevents inflation per Nature Methods 2025 |
+- a Python package and command-line interface under `src/tcr_epitope/`;
+- Nextflow workflow prototypes under `workflows/` and `main.nf`;
+- Docker/Conda environment definitions;
+- unit tests and GitHub Actions configuration;
+- analysis notebooks, including an explicitly marked unexecuted results scaffold.
 
-## Quick Start
+## Research-code status
 
-### Using Docker (recommended)
+- This is a research prototype, not a clinical or production predictor.
+- Raw and intermediate datasets are not committed to git.
+- Some workflow paths require external databases, Stitchr, model weights or GPU resources.
+- CI checks do not constitute end-to-end scientific reproduction of every reported result.
+- Shuffle-epitope negatives can be easy negatives or false negatives; alternative negative construction remains an open methodological question.
+
+## Local setup
 
 ```bash
-# Pull and run the full pipeline
-docker-compose up pipeline
-
-# With GPU support for ESM-2 embedding
-docker-compose up pipeline-gpu
-```
-
-### Using Python
-
-```bash
-# Install
+git clone https://github.com/Kweiting-Tao/tcr-epitope-predict.git
+cd tcr-epitope-predict
 pip install -e .
-
-# Run individual steps
-tcr-predict download -o data/raw
-tcr-predict clean -i data/raw -o data/processed
-tcr-predict stitchr -i data/processed/paired_tcr_epitope.tsv
-tcr-predict embed -i data/processed/tcr_full_length.tsv -o data/results/embeddings
-tcr-predict predict -i data/results/embeddings -o data/results/predictions
-tcr-predict evaluate -i data/results/predictions -o results/evaluation
-
-# Or run everything at once
-tcr-predict run-all
+tcr-predict --help
 ```
 
-### Using Nextflow
+For the workflow interface:
 
 ```bash
+# Use the default project configuration
+nextflow run main.nf --config configs/default.yaml
+
 # With Docker
 nextflow run main.nf -profile docker
 
@@ -79,95 +78,38 @@ nextflow run main.nf -profile conda
 nextflow run main.nf -profile test --skip_download -stub-run
 ```
 
-## Project Structure
+The first three commands launch the workflow rather than a dry run. Exact end-to-end execution depends on locally available data and optional tools. Review `configs/default.yaml`, `nextflow.config` and the command help before running a full analysis.
 
-```
-tcr-epitope-predict/
-├── main.nf                      # Nextflow pipeline entry point
-├── nextflow.config              # Nextflow configuration
-├── Dockerfile                   # Container definition
-├── docker-compose.yml           # Multi-service orchestration
-├── pyproject.toml               # Python package configuration
-├── environment.yml              # Conda environment
-│
-├── workflows/                   # Nextflow sub-workflows
-│   ├── data_acquisition.nf
-│   ├── data_integration.nf
-│   ├── stitchr_assembly.nf
-│   ├── embedding.nf
-│   ├── prediction.nf
-│   └── evaluation.nf
-│
-├── src/tcr_epitope/             # Python package
-│   ├── cli.py                   # Command-line interface
-│   ├── data/
-│   │   ├── downloaders.py       # Database downloaders
-│   │   ├── cleaners.py          # Format-specific cleaners
-│   │   ├── integrator.py        # Multi-DB integration
-│   │   └── statistics.py        # Data visualization
-│   ├── assembly/
-│   │   └── stitchr_runner.py    # Full-length TCR reconstruction
-│   ├── embedding/
-│   │   ├── blosum.py            # BLOSUM62 encoding
-│   │   ├── esm2.py              # ESM-2 protein LM
-│   │   ├── kmer.py              # k-mer bag-of-words
-│   │   └── tcrdist_features.py  # TCRdist3 features
-│   ├── visualization/
-│   │   ├── umap_plot.py         # UMAP + Plotly
-│   │   └── evaluation_plots.py  # ROC, PR, heatmaps
-│   ├── models/
-│   │   ├── classical.py         # LR, Random Forest
-│   │   ├── bnn.py               # Bayesian NN (Pyro)
-│   │   └── nettcr_wrapper.py    # NetTCR-2.2 integration
-│   └── evaluation/
-│       ├── cross_validation.py  # Epitope-grouped CV
-│       └── benchmark.py         # Multi-model comparison
-│
-├── notebooks/                   # Analysis notebooks
-│   ├── 01_data_exploration.ipynb
-│   ├── 02_embedding_analysis.ipynb
-│   ├── 03_model_training.ipynb
-│   └── 04_results_comparison.ipynb
-│
-├── configs/default.yaml         # Pipeline configuration
-├── tests/                       # Unit tests
-└── .github/workflows/ci.yml     # GitHub Actions CI
+## Repository map
+
+```text
+.
+├── main.nf
+├── nextflow.config
+├── configs/
+├── workflows/
+├── src/tcr_epitope/
+├── tests/
+├── notebooks/
+├── Dockerfile
+├── docker-compose.yml
+├── environment.yml
+└── pyproject.toml
 ```
 
-## Embedding Methods
+The exploratory notebooks, project report, slides and intermediate figures are maintained separately in the private research-workbook repository.
 
-### Epitope Embeddings
+## Selected references
 
-- **BLOSUM62**: Mean of per-residue BLOSUM62 substitution score rows. 20-dimensional. The 2025 benchmarking study in Briefings in Bioinformatics found this significantly outperforms transformer-based embeddings.
-- **ESM-2**: Facebook/Meta's protein language model (6-layer, 8M params). 320-dimensional mean-pooled hidden states. Included for comparison with handcrafted features.
-- **k-mer BoW**: TF-IDF weighted 3-mer bag-of-words. Lightweight computational baseline.
-
-### TCR Embeddings
-
-- **BLOSUM62**: Applied to CDR3 alpha and beta chains, concatenated.
-- **ESM-2**: Applied to full-length TCR sequences (after Stitchr reconstruction).
-- **TCRdist3**: Prototype-based features using the TCR-specific distance metric.
-
-## ML Models
-
-- **Logistic Regression**: Interpretable baseline with L2 regularization.
-- **Random Forest**: Ensemble method robust to feature noise.
-- **Bayesian Neural Network**: PyTorch + Pyro implementation with uncertainty quantification via posterior sampling.
-- **NetTCR-2.2**: External published model for comparison (Montemurro et al., 2021).
-
-## References
-
-1. Nature Methods (2025). "Assessment of computational methods in predicting TCR-epitope binding recognition." Benchmarked 50 models across 762 epitopes.
-2. Briefings in Bioinformatics (2025). "A comprehensive benchmarking for evaluating TCR embeddings." BLOSUM62 outperforms transformer approaches.
-3. Heather JM et al. (2022). "Stitchr: stitching coding TCR nucleotide sequences." NAR.
-4. Montemurro A et al. (2021). "NetTCR-2.0: paired TCRalpha and TCRbeta sequence data." Communications Biology.
-5. Mayer-Blackwell K et al. (2021). "TCR meta-clonotypes with tcrdist3." eLife.
-6. Empowering bioinformatics with Nextflow and nf-core. Genome Biology (2025).
+- Grazioli F et al. *Frontiers in Immunology* 13:1014256 (2022). https://doi.org/10.3389/fimmu.2022.1014256
+- Lu Y et al. *Nature Methods* (published online 28 November 2025). https://doi.org/10.1038/s41592-025-02910-0
+- Heather JM et al. “Stitchr: stitching coding TCR nucleotide sequences.” *Nucleic Acids Research* (2022).
+- Montemurro A et al. “NetTCR-2.0 enables accurate prediction of TCR-peptide binding by using paired TCRα and β sequence data.” *Communications Biology* (2021).
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
 
 ## Author
 
-Kuiting Tao (kuiting.tao@gmail.com)
+Kuiting Tao — <kuiting.tao@gmail.com>

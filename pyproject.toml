@@ -61,8 +61,8 @@ dev = [
 tcr-predict = "tcr_epitope.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ktao87/tcr-epitope-predict"
-Repository = "https://github.com/ktao87/tcr-epitope-predict"
+Homepage = "https://github.com/Kweiting-Tao/tcr-epitope-predict"
+Repository = "https://github.com/Kweiting-Tao/tcr-epitope-predict"
 
 [tool.setuptools.packages.find]
 where = ["src"]

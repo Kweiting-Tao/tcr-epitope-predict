@@ -8,12 +8,13 @@
 # GPU:    docker run --gpus all -v $(pwd)/data:/app/data ktao87/tcr-epitope-predict:latest tcr-predict embed
 # ==============================================================================
 
-FROM python:3.11-slim as base
+FROM python:3.11-slim AS base
 
 # System dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
+    default-jre-headless \
     git \
     wget \
     procps \
@@ -26,7 +27,7 @@ RUN curl -s https://get.nextflow.io | bash && \
 WORKDIR /app
 
 # ---- Python dependencies (cached layer) ----
-FROM base as deps
+FROM base AS deps
 
 COPY pyproject.toml .
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
@@ -41,7 +42,7 @@ RUN pip install --no-cache-dir \
     pwseqdist
 
 # ---- Application ----
-FROM deps as app
+FROM deps AS app
 
 # Copy project files
 COPY . .

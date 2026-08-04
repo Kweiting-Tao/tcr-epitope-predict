@@ -15,8 +15,6 @@ import logging
 
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
-
-logger = logging.getLogger(__name__)
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -25,9 +23,11 @@ from sklearn.metrics import (
     matthews_corrcoef,
     roc_auc_score,
 )
-from sklearn.model_selection import GridSearchCV, GroupKFold
+from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
+logger = logging.getLogger(__name__)
 
 
 def _evaluate(y_true: np.ndarray, y_pred: np.ndarray, y_score: np.ndarray) -> dict:
@@ -88,8 +88,12 @@ def train_classical_models(
     # epitope-disjoint (the correct setting — train and test share no epitopes).
     if split_strategy == "epitope_disjoint" and groups is not None:
         from tcr_epitope.evaluation.cross_validation import epitope_disjoint_split
+
         train_idx, test_idx = epitope_disjoint_split(
-            y, groups, test_size=test_size, seed=seed,
+            y,
+            groups,
+            test_size=test_size,
+            seed=seed,
         )
         X_train, X_test = X[train_idx], X[test_idx]
         y_train, y_test = y[train_idx], y[test_idx]
@@ -97,15 +101,23 @@ def train_classical_models(
         groups_test = groups[test_idx]
     else:
         from sklearn.model_selection import train_test_split
+
         if groups is not None:
-            (X_train, X_test, y_train, y_test,
-             groups_train, groups_test) = train_test_split(
-                X, y, groups, test_size=test_size,
-                random_state=seed, stratify=y,
+            (X_train, X_test, y_train, y_test, groups_train, groups_test) = train_test_split(
+                X,
+                y,
+                groups,
+                test_size=test_size,
+                random_state=seed,
+                stratify=y,
             )
         else:
             X_train, X_test, y_train, y_test = train_test_split(
-                X, y, test_size=test_size, random_state=seed, stratify=y,
+                X,
+                y,
+                test_size=test_size,
+                random_state=seed,
+                stratify=y,
             )
             groups_train = groups_test = None
 
@@ -113,6 +125,7 @@ def train_classical_models(
     inner_cv = min(n_splits, 5)
     if groups_train is not None and split_strategy == "epitope_disjoint":
         from sklearn.model_selection import GroupKFold
+
         inner_cv = GroupKFold(n_splits=min(n_splits, 5))
 
     # --- Logistic Regression (gated: enable with classical.logistic_regression.enabled=true) ---
@@ -120,20 +133,28 @@ def train_classical_models(
     if lr_cfg.get("enabled", True):
         logger.info("Training Logistic Regression")
 
-        lr_pipe = Pipeline([
-            ("scaler", StandardScaler()),
-            ("clf", LogisticRegression(
-                max_iter=lr_cfg.get("max_iter", 1000),
-                solver=lr_cfg.get("solver", "lbfgs"),
-                random_state=seed,
-            )),
-        ])
+        lr_pipe = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                (
+                    "clf",
+                    LogisticRegression(
+                        max_iter=lr_cfg.get("max_iter", 1000),
+                        solver=lr_cfg.get("solver", "lbfgs"),
+                        random_state=seed,
+                    ),
+                ),
+            ]
+        )
 
         # Hyperparameter search
         C_values = lr_cfg.get("C", [0.01, 0.1, 1.0, 10.0])
         lr_grid = GridSearchCV(
-            lr_pipe, {"clf__C": C_values},
-            cv=inner_cv, scoring="roc_auc", n_jobs=-1,
+            lr_pipe,
+            {"clf__C": C_values},
+            cv=inner_cv,
+            scoring="roc_auc",
+            n_jobs=-1,
         )
         if isinstance(inner_cv, GroupKFold):
             lr_grid.fit(X_train, y_train, groups=groups_train)
@@ -171,8 +192,11 @@ def train_classical_models(
         }
 
         rf_grid = GridSearchCV(
-            rf, rf_param_grid,
-            cv=inner_cv, scoring="roc_auc", n_jobs=-1,
+            rf,
+            rf_param_grid,
+            cv=inner_cv,
+            scoring="roc_auc",
+            n_jobs=-1,
         )
         if isinstance(inner_cv, GroupKFold):
             rf_grid.fit(X_train, y_train, groups=groups_train)
@@ -213,22 +237,27 @@ def train_classical_models(
         hidden = tuple(mlp_cfg.get("hidden_dims", [128, 64]))
         logger.info(f"Training FastMLP (NetTCR-style) hidden={hidden}")
 
-        mlp_pipe = Pipeline([
-            ("scaler", StandardScaler()),
-            ("clf", MLPClassifier(
-                hidden_layer_sizes=hidden,
-                activation="relu",
-                solver="adam",
-                alpha=mlp_cfg.get("dropout_alpha", 1e-4),
-                batch_size=mlp_cfg.get("batch_size", 256),
-                learning_rate_init=mlp_cfg.get("learning_rate_init", 1e-3),
-                max_iter=mlp_cfg.get("max_iter", 60),
-                early_stopping=mlp_cfg.get("early_stopping", True),
-                validation_fraction=mlp_cfg.get("validation_fraction", 0.1),
-                n_iter_no_change=10,
-                random_state=seed,
-            )),
-        ])
+        mlp_pipe = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                (
+                    "clf",
+                    MLPClassifier(
+                        hidden_layer_sizes=hidden,
+                        activation="relu",
+                        solver="adam",
+                        alpha=mlp_cfg.get("dropout_alpha", 1e-4),
+                        batch_size=mlp_cfg.get("batch_size", 256),
+                        learning_rate_init=mlp_cfg.get("learning_rate_init", 1e-3),
+                        max_iter=mlp_cfg.get("max_iter", 60),
+                        early_stopping=mlp_cfg.get("early_stopping", True),
+                        validation_fraction=mlp_cfg.get("validation_fraction", 0.1),
+                        n_iter_no_change=10,
+                        random_state=seed,
+                    ),
+                ),
+            ]
+        )
         mlp_pipe.fit(X_train, y_train)
 
         y_pred = mlp_pipe.predict(X_test)

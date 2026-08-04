@@ -1,7 +1,5 @@
 """Tests for data cleaning functions."""
 
-import pytest
-
 from tcr_epitope.data.cleaners import normalize_cdr3, normalize_hla, normalize_vj_gene
 
 

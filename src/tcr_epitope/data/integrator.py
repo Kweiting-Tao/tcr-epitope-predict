@@ -19,10 +19,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
 from tcr_epitope.data.cleaners import CLEANERS
 from tcr_epitope.data.statistics import generate_data_report
+
+logger = logging.getLogger(__name__)
 
 
 def _read_raw_file(path: Path) -> pd.DataFrame:
@@ -121,22 +121,27 @@ def _generate_negatives(
         # Iteratively shuffle until we reach the target count — the naive
         # one-shot approach loses ~30% of negatives to accidental positive
         # collisions (especially with dominant epitopes like SLLMWITQV).
-        pos_keys = set(zip(positives["cdr3a"], positives["cdr3b"], positives["epitope"]))
+        pos_keys = set(
+            zip(positives["cdr3a"], positives["cdr3b"], positives["epitope"], strict=False)
+        )
         collected: list[pd.DataFrame] = []
         collected_keys: set = set()
         attempts = 0
         max_attempts = 10
         while sum(len(c) for c in collected) < n_neg and attempts < max_attempts:
             batch_size = max(n_neg - sum(len(c) for c in collected), 1000)
-            batch = df.sample(n=batch_size, replace=True,
-                              random_state=seed + attempts).copy().reset_index(drop=True)
+            batch = (
+                df.sample(n=batch_size, replace=True, random_state=seed + attempts)
+                .copy()
+                .reset_index(drop=True)
+            )
             shuffled = batch["epitope"].values.copy()
             rng.shuffle(shuffled)
             batch["epitope"] = shuffled
-            keys = list(zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"]))
+            keys = list(zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False))
             mask = [(k not in pos_keys) and (k not in collected_keys) for k in keys]
             batch = batch[mask]
-            for k in zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"]):
+            for k in zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False):
                 collected_keys.add(k)
             collected.append(batch)
             attempts += 1
@@ -261,5 +266,8 @@ def integrate_databases(
     with open(output_dir / "integration_summary.json", "w") as fh:
         json.dump(summary, fh, indent=2)
 
-    logger.info(f"Data integration complete. Training: {len(train_with_neg)}, Validation: {summary['validation_rows']}")
+    logger.info(
+        f"Data integration complete. Training: {len(train_with_neg)}, "
+        f"Validation: {summary['validation_rows']}"
+    )
     return train_path, val_path

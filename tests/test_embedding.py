@@ -1,18 +1,19 @@
 """Tests for embedding modules."""
 
 import numpy as np
-import pytest
 
 
 class TestBlosumEmbedding:
     def test_output_shape(self):
         from tcr_epitope.embedding.blosum import embed_blosum62
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF", "CASSYEQYF"]
         emb = embed_blosum62(seqs)
         assert emb.shape == (3, 20)
 
     def test_normalized(self):
         from tcr_epitope.embedding.blosum import embed_blosum62
+
         seqs = ["CASSLGTGELFF"]
         emb = embed_blosum62(seqs, normalize=True)
         norm = np.linalg.norm(emb[0])
@@ -20,6 +21,7 @@ class TestBlosumEmbedding:
 
     def test_empty_sequence(self):
         from tcr_epitope.embedding.blosum import embed_blosum62
+
         seqs = [""]
         emb = embed_blosum62(seqs)
         assert emb.shape == (1, 20)
@@ -27,6 +29,7 @@ class TestBlosumEmbedding:
 
     def test_different_sequences_differ(self):
         from tcr_epitope.embedding.blosum import embed_blosum62
+
         seqs = ["AAAAAAA", "WWWWWWW"]
         emb = embed_blosum62(seqs, normalize=False)
         assert not np.allclose(emb[0], emb[1])
@@ -35,6 +38,7 @@ class TestBlosumEmbedding:
 class TestKmerEmbedding:
     def test_output_shape(self):
         from tcr_epitope.embedding.kmer import embed_kmer_bow
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF"]
         emb = embed_kmer_bow(seqs, k=3)
         assert emb.shape[0] == 2
@@ -42,6 +46,7 @@ class TestKmerEmbedding:
 
     def test_different_k(self):
         from tcr_epitope.embedding.kmer import embed_kmer_bow
+
         seqs = ["CASSLGTGELFF"]
         emb3 = embed_kmer_bow(seqs, k=3)
         emb2 = embed_kmer_bow(seqs, k=2)
@@ -49,6 +54,7 @@ class TestKmerEmbedding:
 
     def test_tfidf_vs_bow(self):
         from tcr_epitope.embedding.kmer import embed_kmer_bow
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF"]
         tfidf = embed_kmer_bow(seqs, use_tfidf=True)
         bow = embed_kmer_bow(seqs, use_tfidf=False)
@@ -59,6 +65,7 @@ class TestKmerEmbedding:
 class TestBlosumDistance:
     def test_symmetric(self):
         from tcr_epitope.embedding.blosum import blosum_pairwise_distance
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF", "CASSYEQYF"]
         D = blosum_pairwise_distance(seqs)
         assert D.shape == (3, 3)
@@ -66,6 +73,7 @@ class TestBlosumDistance:
 
     def test_zero_diagonal(self):
         from tcr_epitope.embedding.blosum import blosum_pairwise_distance
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF"]
         D = blosum_pairwise_distance(seqs)
         assert D[0, 0] == 0
@@ -73,6 +81,7 @@ class TestBlosumDistance:
 
     def test_values_in_range(self):
         from tcr_epitope.embedding.blosum import blosum_pairwise_distance
+
         seqs = ["CASSLGTGELFF", "CASSPDRGEQYF"]
         D = blosum_pairwise_distance(seqs)
         assert np.all(D >= 0)

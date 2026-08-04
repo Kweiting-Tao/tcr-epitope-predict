@@ -152,7 +152,9 @@ def embed_esm2(
         torch.mps.empty_cache()
     elif dev.type == "cuda":
         torch.cuda.empty_cache()
-    import gc; gc.collect()
+    import gc
+
+    gc.collect()
 
     embeddings = np.stack(all_embeddings, axis=0).astype(np.float32)
     del all_embeddings

@@ -13,7 +13,6 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-import pandas as pd
 from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
 
 logger = logging.getLogger(__name__)
@@ -122,7 +121,7 @@ def epitope_disjoint_split(
 
     test_epi: set = set()
     running = 0
-    for epi, cnt in zip(unique_epi, counts):
+    for epi, cnt in zip(unique_epi, counts, strict=False):
         if running >= target and len(test_epi) >= min_test_epitopes:
             break
         test_epi.add(epi)

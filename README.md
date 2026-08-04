@@ -65,10 +65,20 @@ tcr-predict --help
 For the workflow interface:
 
 ```bash
+# Use the default project configuration
 nextflow run main.nf --config configs/default.yaml
+
+# With Docker
+nextflow run main.nf -profile docker
+
+# With Conda
+nextflow run main.nf -profile conda
+
+# Stub run (validate the workflow without executing real commands)
+nextflow run main.nf -profile test --skip_download -stub-run
 ```
 
-This launches the workflow rather than a dry run. Exact end-to-end execution depends on locally available data and optional tools. Review `configs/default.yaml`, `nextflow.config` and the command help before running a full analysis.
+The first three commands launch the workflow rather than a dry run. Exact end-to-end execution depends on locally available data and optional tools. Review `configs/default.yaml`, `nextflow.config` and the command help before running a full analysis.
 
 ## Repository map
 

@@ -122,8 +122,12 @@ def train_bnn(
 
     if split_strategy == "epitope_disjoint" and groups is not None:
         from tcr_epitope.evaluation.cross_validation import epitope_disjoint_split
+
         train_idx, test_idx = epitope_disjoint_split(
-            y, groups, test_size=test_size, seed=seed,
+            y,
+            groups,
+            test_size=test_size,
+            seed=seed,
         )
         X_train, X_test = X[train_idx], X[test_idx]
         y_train, y_test = y[train_idx], y[test_idx]
@@ -131,12 +135,20 @@ def train_bnn(
     else:
         if groups is not None:
             X_train, X_test, y_train, y_test, _, groups_test = train_test_split(
-                X, y, groups, test_size=test_size,
-                random_state=seed, stratify=y,
+                X,
+                y,
+                groups,
+                test_size=test_size,
+                random_state=seed,
+                stratify=y,
             )
         else:
             X_train, X_test, y_train, y_test = train_test_split(
-                X, y, test_size=test_size, random_state=seed, stratify=y,
+                X,
+                y,
+                test_size=test_size,
+                random_state=seed,
+                stratify=y,
             )
             groups_test = None
 
@@ -158,13 +170,12 @@ def train_bnn(
     # the likelihood term inside the plate is scaled by N_total/batch_size
     # so that SUM(mini-batch ELBO) over an epoch ≈ full-dataset ELBO.
     # Weight priors live outside the plate and are NOT scaled.
-    def model(x: torch.Tensor, y: torch.Tensor | None = None,
-              N_total: int = 1) -> torch.Tensor:
+    def model(x: torch.Tensor, y: torch.Tensor | None = None, N_total: int = 1) -> torch.Tensor:
         priors = {}
         for name, param in net.named_parameters():
-            priors[name] = dist.Normal(
-                torch.zeros_like(param), torch.ones_like(param)
-            ).to_event(param.dim())
+            priors[name] = dist.Normal(torch.zeros_like(param), torch.ones_like(param)).to_event(
+                param.dim()
+            )
 
         lifted_module = pyro.random_module("module", net, priors)
         lifted_net = lifted_module()
@@ -198,7 +209,7 @@ def train_bnn(
         epoch_loss = 0.0
         n_seen = 0
         for bstart in range(0, n_train, batch_size):
-            bidx = perm[bstart:bstart + batch_size]
+            bidx = perm[bstart : bstart + batch_size]
             xb = X_train_t[bidx]
             yb = y_train_t[bidx]
             batch_loss = svi.step(xb, yb, n_train)
@@ -207,15 +218,15 @@ def train_bnn(
         mean_loss = epoch_loss / n_batches
         losses.append(mean_loss)
         if (epoch + 1) % 10 == 0 or epoch == 0:
-            logger.info(
-                f"  Epoch {epoch + 1}/{num_epochs}, mean batch ELBO loss: {mean_loss:.2f}"
-            )
+            logger.info(f"  Epoch {epoch + 1}/{num_epochs}, mean batch ELBO loss: {mean_loss:.2f}")
 
     # Posterior predictive sampling using Pyro's Predictive utility
     logger.info(f"Sampling {num_samples} posterior predictions")
     from pyro.infer import Predictive
 
-    predictive = Predictive(model, guide=guide, num_samples=num_samples, return_sites=("obs", "_RETURN"))
+    predictive = Predictive(
+        model, guide=guide, num_samples=num_samples, return_sites=("obs", "_RETURN")
+    )
 
     with torch.no_grad():
         pred_result = predictive(X_test_t)

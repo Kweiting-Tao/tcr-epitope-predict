@@ -23,11 +23,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
-from tcr_epitope.evaluation.cross_validation import epitope_grouped_cv
-from tcr_epitope.models.classical import train_classical_models
 from tcr_epitope.models.bnn import train_bnn
+from tcr_epitope.models.classical import train_classical_models
+
+logger = logging.getLogger(__name__)
 
 
 def _find_data_file(embedding_dir: Path, data_file: Path | None) -> Path | None:
@@ -87,6 +86,7 @@ def _build_feature_matrix(
     if "label" not in df.columns:
         logger.info("No 'label' column found — generating negative samples")
         from tcr_epitope.data.integrator import _generate_negatives
+
         if negative_cfg is None:
             negative_cfg = {"strategy": "shuffle_epitope", "ratio": 1.0, "seed": seed}
         df = _generate_negatives(
@@ -145,27 +145,27 @@ def _build_feature_matrix(
             epi_matrix = epi_emb
         elif len(epi_emb) == len(unique_epitopes_in_data):
             # Perfect match: map unique epitopes back to all rows
-            epi_lookup = dict(zip(unique_epitopes_in_data, epi_emb))
-            epi_matrix = np.array([
-                epi_lookup.get(e, np.zeros(epi_emb.shape[1]))
-                for e in df["epitope"]
-            ], dtype=np.float32)
+            epi_lookup = dict(zip(unique_epitopes_in_data, epi_emb, strict=False))
+            epi_matrix = np.array(
+                [epi_lookup.get(e, np.zeros(epi_emb.shape[1])) for e in df["epitope"]],
+                dtype=np.float32,
+            )
         elif len(epi_emb) == n_pos:
             # Embeddings were computed on original data (before negatives)
             # Unique epitopes from the original positive set
             pos_epitopes = df[df["label"] == 1]["epitope"].dropna().unique().tolist()
             if len(epi_emb) == len(pos_epitopes):
-                epi_lookup = dict(zip(pos_epitopes, epi_emb))
+                epi_lookup = dict(zip(pos_epitopes, epi_emb, strict=False))
             else:
                 # Fallback: use all unique epitopes from full dataset
                 all_unique = df["epitope"].dropna().unique().tolist()
                 # The embed step may have used a superset; try to align by count
-                epi_lookup = dict(zip(all_unique[:len(epi_emb)], epi_emb))
+                epi_lookup = dict(zip(all_unique[: len(epi_emb)], epi_emb, strict=False))
 
-            epi_matrix = np.array([
-                epi_lookup.get(e, np.zeros(epi_emb.shape[1]))
-                for e in df["epitope"]
-            ], dtype=np.float32)
+            epi_matrix = np.array(
+                [epi_lookup.get(e, np.zeros(epi_emb.shape[1])) for e in df["epitope"]],
+                dtype=np.float32,
+            )
         else:
             logger.warning(
                 f"Epitope embedding size mismatch: {len(epi_emb)} embeddings, "
@@ -174,11 +174,11 @@ def _build_feature_matrix(
             )
             # Best effort: map by unique epitope sequences
             all_unique = df["epitope"].dropna().unique().tolist()
-            epi_lookup = dict(zip(all_unique[:len(epi_emb)], epi_emb))
-            epi_matrix = np.array([
-                epi_lookup.get(e, np.zeros(epi_emb.shape[1]))
-                for e in df["epitope"]
-            ], dtype=np.float32)
+            epi_lookup = dict(zip(all_unique[: len(epi_emb)], epi_emb, strict=False))
+            epi_matrix = np.array(
+                [epi_lookup.get(e, np.zeros(epi_emb.shape[1])) for e in df["epitope"]],
+                dtype=np.float32,
+            )
 
         for tcr_f in tcr_files:
             tcr_name = tcr_f.stem.replace("tcr_paired_", "").replace("tcr_", "")
@@ -214,7 +214,7 @@ def _build_feature_matrix(
                     # Simple fallback: repeat embeddings
                     tcr_matrix = np.zeros((n_total, tcr_emb.shape[1]), dtype=np.float32)
                     tcr_matrix[:n_pos] = tcr_emb
-                    tcr_matrix[n_pos:] = tcr_emb[:n_total - n_pos]
+                    tcr_matrix[n_pos:] = tcr_emb[: n_total - n_pos]
             else:
                 logger.warning(f"TCR embedding size mismatch: {len(tcr_emb)} vs {n_total} rows")
                 continue
@@ -285,7 +285,10 @@ def run_prediction_pipeline(
     logger.info(f"Using data file: {data_path}")
 
     feature_sets = _build_feature_matrix(
-        embedding_dir, data_path, negative_cfg=negative_cfg, seed=seed,
+        embedding_dir,
+        data_path,
+        negative_cfg=negative_cfg,
+        seed=seed,
     )
     if not feature_sets:
         logger.error("No feature sets could be constructed")
@@ -306,8 +309,10 @@ def run_prediction_pipeline(
         else:
             try:
                 vfs = _build_feature_matrix(
-                    val_embed_dir, Path(validation_file),
-                    negative_cfg=negative_cfg, seed=seed,
+                    val_embed_dir,
+                    Path(validation_file),
+                    negative_cfg=negative_cfg,
+                    seed=seed,
                 )
                 for combo, X_v, y_v, epi_v in vfs:
                     val_feature_sets[combo] = (X_v, y_v, np.asarray(epi_v))
@@ -326,7 +331,8 @@ def run_prediction_pipeline(
         # splitting works when eval_cfg.cross_validation.split_strategy="epitope_disjoint"
         need_estimators = combo_name in val_feature_sets
         classical_results = train_classical_models(
-            X, y,
+            X,
+            y,
             model_cfg=model_cfg.get("classical", {}),
             eval_cfg=eval_cfg,
             seed=seed,
@@ -345,20 +351,33 @@ def run_prediction_pipeline(
                     y_pv = est.predict(X_v)
                     y_sv = est.predict_proba(X_v)[:, 1]
                     from sklearn.metrics import (
-                        accuracy_score as _acc, f1_score as _f1,
-                        matthews_corrcoef as _mcc, roc_auc_score as _roc,
+                        accuracy_score as _acc,
+                    )
+                    from sklearn.metrics import (
                         average_precision_score as _ap,
                     )
-                    validation_rows.append({
-                        "model": res["model"],
-                        "embedding": combo_name,
-                        "iedb_n": int(len(y_v)),
-                        "iedb_roc_auc": float(_roc(y_v, y_sv)) if len(set(y_v)) > 1 else np.nan,
-                        "iedb_average_precision": float(_ap(y_v, y_sv)),
-                        "iedb_f1": float(_f1(y_v, y_pv, zero_division=0)),
-                        "iedb_accuracy": float(_acc(y_v, y_pv)),
-                        "iedb_mcc": float(_mcc(y_v, y_pv)),
-                    })
+                    from sklearn.metrics import (
+                        f1_score as _f1,
+                    )
+                    from sklearn.metrics import (
+                        matthews_corrcoef as _mcc,
+                    )
+                    from sklearn.metrics import (
+                        roc_auc_score as _roc,
+                    )
+
+                    validation_rows.append(
+                        {
+                            "model": res["model"],
+                            "embedding": combo_name,
+                            "iedb_n": int(len(y_v)),
+                            "iedb_roc_auc": float(_roc(y_v, y_sv)) if len(set(y_v)) > 1 else np.nan,
+                            "iedb_average_precision": float(_ap(y_v, y_sv)),
+                            "iedb_f1": float(_f1(y_v, y_pv, zero_division=0)),
+                            "iedb_accuracy": float(_acc(y_v, y_pv)),
+                            "iedb_mcc": float(_mcc(y_v, y_pv)),
+                        }
+                    )
                     logger.info(
                         f"IEDB {res['model']}/{combo_name}: "
                         f"AUC={validation_rows[-1]['iedb_roc_auc']:.3f}"
@@ -376,7 +395,8 @@ def run_prediction_pipeline(
         if "bayesian" in model_cfg and bnn_cfg.get("enabled", True):
             try:
                 bnn_results = train_bnn(
-                    X, y,
+                    X,
+                    y,
                     bnn_cfg=model_cfg["bayesian"]["bnn"],
                     eval_cfg=eval_cfg,
                     seed=seed,
@@ -392,6 +412,7 @@ def run_prediction_pipeline(
 
     # ---- Post-processing: bootstrap CI + per-epitope AUC ----
     from tcr_epitope.evaluation.stats import bootstrap_metric_ci, per_epitope_auc
+
     per_epi_rows = []
     for res in all_results:
         y_true = np.array(res.get("y_true", []), dtype=float)
@@ -419,9 +440,7 @@ def run_prediction_pipeline(
         pd.DataFrame(validation_rows).to_csv(
             output_dir / "iedb_validation_results.csv", index=False
         )
-        logger.info(
-            f"IEDB validation results saved: {output_dir / 'iedb_validation_results.csv'}"
-        )
+        logger.info(f"IEDB validation results saved: {output_dir / 'iedb_validation_results.csv'}")
 
     if per_epi_rows:
         per_epi_df = pd.concat(per_epi_rows, ignore_index=True)
@@ -435,8 +454,11 @@ def run_prediction_pipeline(
         for r in all_results:
             fh.write(pd.Series(r).to_json() + "\n")
     # Save compact CSV
-    drop_cols = [c for c in ["epitopes_test", "feature_importances_top50_idx",
-                              "feature_importances_top50_val"] if c in results_df.columns]
+    drop_cols = [
+        c
+        for c in ["epitopes_test", "feature_importances_top50_idx", "feature_importances_top50_val"]
+        if c in results_df.columns
+    ]
     results_df.drop(columns=drop_cols).to_csv(output_dir / "model_results.csv", index=False)
 
     logger.info(f"Prediction pipeline complete. {len(results_df)} model evaluations saved.")

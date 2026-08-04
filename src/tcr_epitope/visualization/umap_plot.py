@@ -87,11 +87,13 @@ def plot_umap_interactive(
     hover_data : dict | None
         Additional hover information.
     """
-    df_plot = pd.DataFrame({
-        "UMAP1": coords[:, 0],
-        "UMAP2": coords[:, 1],
-        color_name: color_values,
-    })
+    df_plot = pd.DataFrame(
+        {
+            "UMAP1": coords[:, 0],
+            "UMAP2": coords[:, 1],
+            color_name: color_values,
+        }
+    )
 
     if hover_data:
         for k, v in hover_data.items():
@@ -105,7 +107,10 @@ def plot_umap_interactive(
 
     if unique_vals <= 30 and isinstance(color_values[0], str):
         fig = px.scatter(
-            df_plot, x="UMAP1", y="UMAP2", color=color_name,
+            df_plot,
+            x="UMAP1",
+            y="UMAP2",
+            color=color_name,
             title=title,
             color_discrete_sequence=px.colors.qualitative.Set2,
             hover_data=[c for c in df_plot.columns if c not in ("UMAP1", "UMAP2")],
@@ -113,7 +118,10 @@ def plot_umap_interactive(
         )
     else:
         fig = px.scatter(
-            df_plot, x="UMAP1", y="UMAP2", color=color_name,
+            df_plot,
+            x="UMAP1",
+            y="UMAP2",
+            color=color_name,
             title=title,
             color_continuous_scale="Viridis",
             hover_data=[c for c in df_plot.columns if c not in ("UMAP1", "UMAP2")],
@@ -121,7 +129,8 @@ def plot_umap_interactive(
         )
 
     fig.update_layout(
-        width=900, height=700,
+        width=900,
+        height=700,
         template="plotly_white",
         legend=dict(font=dict(size=10)),
     )
@@ -179,10 +188,12 @@ def run_umap_pipeline(
 
     # Build results DataFrame
     n = len(coords)
-    result_df = pd.DataFrame({
-        "umap_1": coords[:, 0],
-        "umap_2": coords[:, 1],
-    })
+    result_df = pd.DataFrame(
+        {
+            "umap_1": coords[:, 0],
+            "umap_2": coords[:, 1],
+        }
+    )
 
     if len(labels) == n:
         result_df["label"] = labels
@@ -229,6 +240,7 @@ def run_umap_pipeline(
                     gene = hla.split("*")[0]
                     return gene
                 return "Other"
+
             color_vals = [_hla_supertype(v) for v in color_vals]
 
         plot_umap_interactive(

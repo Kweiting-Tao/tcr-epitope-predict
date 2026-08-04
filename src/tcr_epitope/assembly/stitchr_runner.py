@@ -30,9 +30,7 @@ logger = logging.getLogger(__name__)
 def _check_stitchr_available() -> bool:
     """Check if stitchr CLI is available."""
     try:
-        result = subprocess.run(
-            ["stitchr", "--help"], capture_output=True, text=True, timeout=10
-        )
+        result = subprocess.run(["stitchr", "--help"], capture_output=True, text=True, timeout=10)
         return result.returncode == 0
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
@@ -68,14 +66,16 @@ def run_stitchr_single(
     try:
         cmd = [
             "stitchr",
-            "-v", v_gene,
-            "-j", j_gene,
-            "-cdr3", cdr3,
-            "-s", species,
+            "-v",
+            v_gene,
+            "-j",
+            j_gene,
+            "-cdr3",
+            cdr3,
+            "-s",
+            species,
         ]
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=30
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         if result.returncode == 0:
             # Parse stitchr output (tab-separated: name, nt_seq, aa_seq)
             lines = result.stdout.strip().split("\n")
@@ -144,8 +144,11 @@ def run_stitchr_batch(
         # Alpha chain
         if pd.notna(row.get("v_gene_a")) and pd.notna(row.get("j_gene_a")):
             seq_a = run_stitchr_single(
-                row["v_gene_a"], row["j_gene_a"], row["cdr3a"],
-                chain="TRA", species=species,
+                row["v_gene_a"],
+                row["j_gene_a"],
+                row["cdr3a"],
+                chain="TRA",
+                species=species,
             )
             if seq_a:
                 n_success_a += 1
@@ -156,8 +159,11 @@ def run_stitchr_batch(
         # Beta chain
         if pd.notna(row.get("v_gene_b")) and pd.notna(row.get("j_gene_b")):
             seq_b = run_stitchr_single(
-                row["v_gene_b"], row["j_gene_b"], row["cdr3b"],
-                chain="TRB", species=species,
+                row["v_gene_b"],
+                row["j_gene_b"],
+                row["cdr3b"],
+                chain="TRB",
+                species=species,
             )
             if seq_b:
                 n_success_b += 1
@@ -191,9 +197,7 @@ def _ensure_allele(gene: str | None) -> str | None:
     return gene
 
 
-def _try_thimble_batch(
-    df: pd.DataFrame, output_path: Path, species: str
-) -> pd.DataFrame | None:
+def _try_thimble_batch(df: pd.DataFrame, output_path: Path, species: str) -> pd.DataFrame | None:
     """Try to use thimble (stitchr batch mode) for faster processing.
 
     Uses the exact CLI format:
@@ -201,9 +205,7 @@ def _try_thimble_batch(
     """
     try:
         # Check thimble availability
-        result = subprocess.run(
-            ["thimble", "--help"], capture_output=True, text=True, timeout=10
-        )
+        result = subprocess.run(["thimble", "--help"], capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
             return None
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -219,34 +221,40 @@ def _try_thimble_batch(
         # Prepare thimble input format — must match thimble's full template
         # All 17 columns required, extra ones can be empty
         n = len(df)
-        thimble_df = pd.DataFrame({
-            "TCR_name": [f"tcr_{i}" for i in range(n)],
-            "TRAV": df["v_gene_a"].map(_ensure_allele),
-            "TRAJ": df["j_gene_a"].map(_ensure_allele),
-            "TRA_CDR3": df["cdr3a"],
-            "TRBV": df["v_gene_b"].map(_ensure_allele),
-            "TRBJ": df["j_gene_b"].map(_ensure_allele),
-            "TRB_CDR3": df["cdr3b"],
-            "TRAC": "",
-            "TRBC": "",
-            "TRA_leader": "",
-            "TRB_leader": "",
-            "Linker": "",
-            "Link_order": "",
-            "TRA_5_prime_seq": "",
-            "TRA_3_prime_seq": "",
-            "TRB_5_prime_seq": "",
-            "TRB_3_prime_seq": "",
-        })
+        thimble_df = pd.DataFrame(
+            {
+                "TCR_name": [f"tcr_{i}" for i in range(n)],
+                "TRAV": df["v_gene_a"].map(_ensure_allele),
+                "TRAJ": df["j_gene_a"].map(_ensure_allele),
+                "TRA_CDR3": df["cdr3a"],
+                "TRBV": df["v_gene_b"].map(_ensure_allele),
+                "TRBJ": df["j_gene_b"].map(_ensure_allele),
+                "TRB_CDR3": df["cdr3b"],
+                "TRAC": "",
+                "TRBC": "",
+                "TRA_leader": "",
+                "TRB_leader": "",
+                "Linker": "",
+                "Link_order": "",
+                "TRA_5_prime_seq": "",
+                "TRA_3_prime_seq": "",
+                "TRB_5_prime_seq": "",
+                "TRB_3_prime_seq": "",
+            }
+        )
         thimble_df.to_csv(tmp_in.name, sep="\t", index=False)
 
         with tempfile.NamedTemporaryFile(suffix=".tsv", delete=False) as tmp_out:
             cmd = [
                 "thimble",
-                "-i", tmp_in.name,
-                "-o", tmp_out.name,
-                "-r", "ab",
-                "-s", thimble_species,
+                "-i",
+                tmp_in.name,
+                "-o",
+                tmp_out.name,
+                "-r",
+                "ab",
+                "-s",
+                thimble_species,
             ]
             logger.info(f"Running: {' '.join(cmd)}")
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)

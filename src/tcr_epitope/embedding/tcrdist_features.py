@@ -68,8 +68,11 @@ def embed_tcrdist(
     if "epitope" in df.columns:
         proto_idx = (
             df.groupby("epitope", group_keys=False)
-            .apply(lambda g: g.sample(min(len(g), max(1, n_proto // df["epitope"].nunique())),
-                                      random_state=seed))
+            .apply(
+                lambda g: g.sample(
+                    min(len(g), max(1, n_proto // df["epitope"].nunique())), random_state=seed
+                )
+            )
             .index.tolist()
         )[:n_proto]
     else:
@@ -130,9 +133,6 @@ def _edit_distance_rect_batched(
     n = len(seqs)
     m = len(protos)
     D = np.zeros((n, m), dtype=np.float32)
-
-    # Pre-compute proto lengths for normalization
-    proto_sets = [set(enumerate(p)) for p in protos]
 
     for batch_start in range(0, n, batch_size):
         batch_end = min(batch_start + batch_size, n)

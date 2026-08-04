@@ -23,7 +23,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.calibration import calibration_curve
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Calibration metrics
 # ---------------------------------------------------------------------------
+
 
 def expected_calibration_error(
     y_true: np.ndarray,
@@ -73,7 +74,7 @@ def expected_calibration_error(
         bin_edges = np.linspace(0, 1, n_bins + 1)
 
     ece = 0.0
-    for lo, hi in zip(bin_edges[:-1], bin_edges[1:]):
+    for lo, hi in zip(bin_edges[:-1], bin_edges[1:], strict=False):
         if lo == hi:
             continue
         # Include right edge for the last bin
@@ -101,7 +102,7 @@ def maximum_calibration_error(
     y_prob = np.asarray(y_prob, dtype=float)
     bin_edges = np.linspace(0, 1, n_bins + 1)
     max_err = 0.0
-    for lo, hi in zip(bin_edges[:-1], bin_edges[1:]):
+    for lo, hi in zip(bin_edges[:-1], bin_edges[1:], strict=False):
         if hi == bin_edges[-1]:
             mask = (y_prob >= lo) & (y_prob <= hi)
         else:
@@ -122,6 +123,7 @@ def brier_score(y_true: np.ndarray, y_prob: np.ndarray) -> float:
 # ---------------------------------------------------------------------------
 # Calibration methods
 # ---------------------------------------------------------------------------
+
 
 def platt_scaling(
     y_true_cal: np.ndarray,
@@ -199,6 +201,7 @@ def isotonic_calibration(
 # Calibration pipeline (integrates with existing model results)
 # ---------------------------------------------------------------------------
 
+
 def calibrate_model_predictions(
     y_true: np.ndarray,
     y_score: np.ndarray,
@@ -235,7 +238,11 @@ def calibrate_model_predictions(
 
     # Split into calibration fit set and final evaluation set
     y_cal, y_eval, prob_cal, prob_eval = train_test_split(
-        y_true, y_score, test_size=1 - cal_fraction, random_state=seed, stratify=y_true,
+        y_true,
+        y_score,
+        test_size=1 - cal_fraction,
+        random_state=seed,
+        stratify=y_true,
     )
 
     results = {}
@@ -282,6 +289,7 @@ def calibrate_model_predictions(
 # Reliability diagram (calibration curve visualization)
 # ---------------------------------------------------------------------------
 
+
 def plot_reliability_diagram(
     calibration_results: dict[str, dict],
     model_name: str,
@@ -325,8 +333,11 @@ def plot_reliability_diagram(
             )
             ece_val = data["ece"]
             ax.plot(
-                mean_predicted, fraction_positives,
-                "o-", color=colors[method], lw=2,
+                mean_predicted,
+                fraction_positives,
+                "o-",
+                color=colors[method],
+                lw=2,
                 label=f"{labels[method]} (ECE={ece_val:.3f})",
             )
         except Exception as e:
@@ -345,8 +356,12 @@ def plot_reliability_diagram(
         if method not in colors:
             continue
         ax2.hist(
-            data["y_prob"], bins=n_bins, range=(0, 1),
-            alpha=0.4, color=colors[method], label=labels[method],
+            data["y_prob"],
+            bins=n_bins,
+            range=(0, 1),
+            alpha=0.4,
+            color=colors[method],
+            label=labels[method],
             edgecolor="white",
         )
     ax2.set_xlabel("Predicted Probability")
@@ -401,8 +416,11 @@ def plot_calibration_summary(
                 ax.annotate(
                     f"{h:.3f}",
                     xy=(bar.get_x() + bar.get_width() / 2, h),
-                    xytext=(0, 3), textcoords="offset points",
-                    ha="center", va="bottom", fontsize=8,
+                    xytext=(0, 3),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
                 )
 
     ax.set_xlabel("Model + Embedding")

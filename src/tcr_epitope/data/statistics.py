@@ -15,21 +15,22 @@ import logging
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
 
 logger = logging.getLogger(__name__)
 
 # Publication-quality defaults
-plt.rcParams.update({
-    "font.size": 11,
-    "axes.titlesize": 13,
-    "axes.labelsize": 12,
-    "figure.dpi": 150,
-    "savefig.dpi": 300,
-    "savefig.bbox": "tight",
-})
+plt.rcParams.update(
+    {
+        "font.size": 11,
+        "axes.titlesize": 13,
+        "axes.labelsize": 12,
+        "figure.dpi": 150,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+    }
+)
 
 PALETTE = sns.color_palette("Set2")
 
@@ -50,8 +51,13 @@ def plot_epitope_length_distribution(df: pd.DataFrame, outdir: Path) -> None:
     fig, ax = plt.subplots(figsize=(8, 5))
     if "source_db" in df.columns:
         for i, (db, grp) in enumerate(df.groupby("source_db")):
-            ax.hist(grp["epitope_length"], bins=range(5, 30), alpha=0.6,
-                    label=db, color=PALETTE[i % len(PALETTE)])
+            ax.hist(
+                grp["epitope_length"],
+                bins=range(5, 30),
+                alpha=0.6,
+                label=db,
+                color=PALETTE[i % len(PALETTE)],
+            )
         ax.legend()
     else:
         ax.hist(df["epitope_length"], bins=range(5, 30), alpha=0.7, color=PALETTE[0])
@@ -75,9 +81,14 @@ def plot_top_epitopes(df: pd.DataFrame, outdir: Path, top_n: int = 20) -> None:
     ax.set_title(f"Top {top_n} Epitopes by TCR Count")
 
     # Add count labels
-    for bar, val in zip(bars, counts.values):
-        ax.text(bar.get_width() + 0.5, bar.get_y() + bar.get_height() / 2,
-                str(val), va="center", fontsize=8)
+    for bar, val in zip(bars, counts.values, strict=False):
+        ax.text(
+            bar.get_width() + 0.5,
+            bar.get_y() + bar.get_height() / 2,
+            str(val),
+            va="center",
+            fontsize=8,
+        )
 
     _save_fig(fig, outdir / "top_epitopes.png", "Top epitopes")
 
@@ -105,13 +116,20 @@ def plot_cdr3_length_distribution(df: pd.DataFrame, outdir: Path) -> None:
     """Side-by-side histograms of CDR3 alpha and beta lengths."""
     fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
 
-    for ax, chain, col in zip(axes, ["Alpha", "Beta"], ["cdr3a", "cdr3b"]):
+    for ax, chain, col in zip(axes, ["Alpha", "Beta"], ["cdr3a", "cdr3b"], strict=False):
         lengths = df[col].str.len().dropna()
-        ax.hist(lengths, bins=range(5, 30), alpha=0.7, color=PALETTE[0] if chain == "Alpha" else PALETTE[3])
+        ax.hist(
+            lengths,
+            bins=range(5, 30),
+            alpha=0.7,
+            color=PALETTE[0] if chain == "Alpha" else PALETTE[3],
+        )
         ax.set_xlabel("CDR3 Length (amino acids)")
         ax.set_ylabel("Count")
         ax.set_title(f"CDR3 {chain} Length Distribution")
-        ax.axvline(lengths.median(), color="red", linestyle="--", label=f"Median={lengths.median():.0f}")
+        ax.axvline(
+            lengths.median(), color="red", linestyle="--", label=f"Median={lengths.median():.0f}"
+        )
         ax.legend()
 
     fig.tight_layout()
@@ -125,16 +143,23 @@ def plot_source_composition(df: pd.DataFrame, outdir: Path) -> None:
     counts = df["source_db"].value_counts()
 
     fig, ax = plt.subplots(figsize=(6, 6))
-    ax.pie(counts.values, labels=counts.index, autopct="%1.1f%%",
-           colors=PALETTE[:len(counts)], startangle=90)
+    ax.pie(
+        counts.values,
+        labels=counts.index,
+        autopct="%1.1f%%",
+        colors=PALETTE[: len(counts)],
+        startangle=90,
+    )
     ax.set_title("Database Source Composition")
     _save_fig(fig, outdir / "source_composition.png", "Source composition")
 
 
 def plot_vj_gene_usage(df: pd.DataFrame, outdir: Path, top_n: int = 15) -> None:
     """Heatmap-style visualization of V and J gene usage."""
-    for chain, v_col, j_col in [("alpha", "v_gene_a", "j_gene_a"),
-                                  ("beta", "v_gene_b", "j_gene_b")]:
+    for chain, v_col, j_col in [
+        ("alpha", "v_gene_a", "j_gene_a"),
+        ("beta", "v_gene_b", "j_gene_b"),
+    ]:
         v_genes = df[v_col].dropna()
         j_genes = df[j_col].dropna()
         if v_genes.empty:
@@ -186,11 +211,16 @@ def generate_data_report(df: pd.DataFrame, outdir: Path, title: str = "Data Repo
         "unique_cdr3b": int(df["cdr3b"].nunique()) if "cdr3b" in df.columns else 0,
         "unique_hla": int(df["hla_allele"].nunique()) if "hla_allele" in df.columns else 0,
         "median_epitope_length": float(df["epitope"].str.len().median()),
-        "median_cdr3a_length": float(df["cdr3a"].str.len().median()) if "cdr3a" in df.columns else None,
-        "median_cdr3b_length": float(df["cdr3b"].str.len().median()) if "cdr3b" in df.columns else None,
+        "median_cdr3a_length": (
+            float(df["cdr3a"].str.len().median()) if "cdr3a" in df.columns else None
+        ),
+        "median_cdr3b_length": (
+            float(df["cdr3b"].str.len().median()) if "cdr3b" in df.columns else None
+        ),
     }
 
     import json
+
     with open(outdir / "summary.json", "w") as fh:
         json.dump(summary, fh, indent=2)
 

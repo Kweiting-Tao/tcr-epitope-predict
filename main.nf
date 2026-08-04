@@ -33,6 +33,7 @@ include { RUN_EVALUATION }  from './workflows/evaluation'
 
 // ---- Main Workflow ----
 workflow {
+    main:
 
     // Step 1: Data Acquisition
     if (!params.skip_download) {
@@ -61,10 +62,9 @@ workflow {
 
     // Step 6: Evaluation & Benchmarking
     RUN_EVALUATION(RUN_PREDICTION.out.results, params.config)
-}
 
-// ---- On Complete ----
-workflow.onComplete {
+    // ---- On Complete ----
+    onComplete:
     log.info """
     ==============================================
     TCR-Epitope Prediction Pipeline Complete

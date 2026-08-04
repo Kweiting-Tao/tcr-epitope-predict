@@ -65,10 +65,10 @@ tcr-predict --help
 For the workflow interface:
 
 ```bash
-nextflow run main.nf -profile test -dry-run
+nextflow run main.nf --config configs/default.yaml
 ```
 
-Exact end-to-end execution depends on locally available data and optional tools. Review `configs/default.yaml`, `nextflow.config` and the command help before running a full analysis.
+This launches the workflow rather than a dry run. Exact end-to-end execution depends on locally available data and optional tools. Review `configs/default.yaml`, `nextflow.config` and the command help before running a full analysis.
 
 ## Repository map
 

@@ -100,7 +100,11 @@ def plot_radar_chart(
     # Model labels
     metrics_df = metrics_df.copy()
     if "embedding" in metrics_df.columns:
-        metrics_df["label"] = metrics_df["model"] + "\n" + metrics_df["embedding"].str.replace("epi_", "").str.replace("+tcr_", " + ")
+        metrics_df["label"] = (
+            metrics_df["model"]
+            + "\n"
+            + metrics_df["embedding"].str.replace("epi_", "").str.replace("+tcr_", " + ")
+        )
     else:
         metrics_df["label"] = metrics_df["model"]
 
@@ -124,8 +128,9 @@ def plot_radar_chart(
             values.append(float(v))
         values += values[:1]  # close polygon
 
-        ax.plot(angles, values, "o-", color=colors[idx], lw=line_width,
-                label=row["label"], markersize=5)
+        ax.plot(
+            angles, values, "o-", color=colors[idx], lw=line_width, label=row["label"], markersize=5
+        )
         ax.fill(angles, values, color=colors[idx], alpha=fill_alpha)
 
     # Style the chart
@@ -141,8 +146,10 @@ def plot_radar_chart(
 
     # Legend outside the chart
     ax.legend(
-        loc="upper left", bbox_to_anchor=(1.15, 1.1),
-        fontsize=9, framealpha=0.9,
+        loc="upper left",
+        bbox_to_anchor=(1.15, 1.1),
+        fontsize=9,
+        framealpha=0.9,
     )
 
     ax.set_title(title, fontsize=14, fontweight="bold", pad=25)
@@ -176,8 +183,10 @@ def plot_radar_by_embedding(
 
     if "embedding" not in metrics_df.columns:
         plot_radar_chart(
-            metrics_df, output_dir / "radar_all_models.png",
-            metrics=metrics, title="Model Comparison",
+            metrics_df,
+            output_dir / "radar_all_models.png",
+            metrics=metrics,
+            title="Model Comparison",
         )
         return
 

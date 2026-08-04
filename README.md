@@ -75,8 +75,8 @@ nextflow run main.nf -profile docker
 # With Conda
 nextflow run main.nf -profile conda
 
-# Dry run
-nextflow run main.nf -profile test --skip_download -dry-run
+# Stub run (validate the workflow without executing real commands)
+nextflow run main.nf -profile test --skip_download -stub-run
 ```
 
 ## Project Structure

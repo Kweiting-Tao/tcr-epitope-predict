@@ -18,7 +18,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install linting tools
-        run: pip install ruff black mypy
+        run: pip install black==25.11.0 ruff==0.16.1
 
       - name: Check formatting
         run: black --check src/ tests/
@@ -84,5 +84,5 @@ jobs:
           curl -s https://get.nextflow.io | bash
           sudo mv nextflow /usr/local/bin/
 
-      - name: Nextflow dry run
-        run: nextflow run main.nf -profile test --skip_download -dry-run || true
+      - name: Nextflow stub run
+        run: nextflow run main.nf -profile test --skip_download -stub-run

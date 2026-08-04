@@ -51,8 +51,8 @@ dependencies = [
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
-    "black>=24.0",
-    "ruff>=0.2",
+    "black==25.11.0",
+    "ruff==0.16.1",
     "mypy>=1.8",
     "pre-commit>=3.6",
 ]
@@ -61,8 +61,8 @@ dev = [
 tcr-predict = "tcr_epitope.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ktao87/tcr-epitope-predict"
-Repository = "https://github.com/ktao87/tcr-epitope-predict"
+Homepage = "https://github.com/Kweiting-Tao/tcr-epitope-predict"
+Repository = "https://github.com/Kweiting-Tao/tcr-epitope-predict"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -77,6 +77,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B"]
+ignore = ["N803", "N806"]  # Conventional scientific Python matrix notation (X, D, etc.)
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

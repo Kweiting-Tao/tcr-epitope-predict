@@ -13,7 +13,7 @@ References:
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -56,6 +56,7 @@ def bootstrap_metric_ci(
 
 
 # ---- DeLong's test ----
+
 
 def _compute_midrank(x: np.ndarray) -> np.ndarray:
     """Midrank for tied values, as used in the DeLong implementation."""
@@ -117,8 +118,8 @@ def delong_test(
     yb = np.asarray(y_score_b, dtype=float)[order]
     preds = np.vstack([ya, yb])
     aucs, cov = _fast_delong(preds, m)
-    l = np.array([[1, -1]])
-    var = float(l @ cov @ l.T)
+    contrast = np.array([[1, -1]])
+    var = float(contrast @ cov @ contrast.T)
     if var <= 0:
         return float(aucs[0]), float(aucs[1]), 1.0
     z = (aucs[0] - aucs[1]) / np.sqrt(var)
@@ -127,6 +128,7 @@ def delong_test(
 
 
 # ---- Per-epitope AUC ----
+
 
 def per_epitope_auc(
     y_true: np.ndarray,

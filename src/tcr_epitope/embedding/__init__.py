@@ -21,18 +21,22 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
 from tcr_epitope.embedding.blosum import embed_blosum62
 from tcr_epitope.embedding.kmer import embed_kmer_bow
+
+logger = logging.getLogger(__name__)
+
 
 # Lazy imports for heavy dependencies (torch, plotly, umap, etc.)
 def _lazy_import_esm2():
     from tcr_epitope.embedding.esm2 import embed_esm2
+
     return embed_esm2
+
 
 def _lazy_import_umap():
     from tcr_epitope.visualization.umap_plot import run_umap_pipeline
+
     return run_umap_pipeline
 
 
@@ -91,7 +95,7 @@ def run_embedding_pipeline(
     # Embedding dispatcher (esm2 lazy-loaded to avoid torch dependency at import time)
     _EMBED_FN = {
         "blosum62": embed_blosum62,
-        "tfidf": embed_kmer_bow,     # k-mer TF-IDF (renamed from kmer_bow)
+        "tfidf": embed_kmer_bow,  # k-mer TF-IDF (renamed from kmer_bow)
         "kmer_bow": embed_kmer_bow,  # back-compat alias
     }
     try:
@@ -155,6 +159,7 @@ def run_embedding_pipeline(
             if name == "tcrdist":
                 # TCRdist uses its own distance computation
                 from tcr_epitope.embedding.tcrdist_features import embed_tcrdist
+
                 logger.info("Computing TCRdist3 features")
                 embeddings = embed_tcrdist(df, **params)
                 outpath = output_dir / "tcr_tcrdist.npy"

@@ -46,7 +46,9 @@ def main(ctx: click.Context, config: str, verbose: bool) -> None:
     ctx.ensure_object(dict)
     ctx.obj["config"] = _load_config(config)
     level = "DEBUG" if verbose else ctx.obj["config"].get("general", {}).get("log_level", "INFO")
-    logging.basicConfig(level=getattr(logging, level), format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    logging.basicConfig(
+        level=getattr(logging, level), format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    )
 
 
 # ---- Subcommands ----
@@ -124,17 +126,26 @@ def embed(ctx: click.Context, input_file: str, output_dir: str, target: str) -> 
 @main.command()
 @click.option("--input-dir", "-i", default="data/results/embeddings")
 @click.option("--output-dir", "-o", default="data/results/predictions")
-@click.option("--data-file", "-d", default=None,
-              help="Path to the data TSV used for embedding (with epitope column). "
-                   "If it has no 'label' column, negatives are auto-generated.")
-@click.option("--split-strategy",
-              type=click.Choice(["random", "epitope_disjoint"]),
-              default=None,
-              help="Train/test split strategy. 'epitope_disjoint' (recommended) "
-                   "ensures train and test share no epitopes. Overrides YAML.")
-@click.option("--validation-file", default=None,
-              help="Optional IEDB validation TSV. Expects matching embeddings at "
-                   "<input-dir>/../embeddings_validation.")
+@click.option(
+    "--data-file",
+    "-d",
+    default=None,
+    help="Path to the data TSV used for embedding (with epitope column). "
+    "If it has no 'label' column, negatives are auto-generated.",
+)
+@click.option(
+    "--split-strategy",
+    type=click.Choice(["random", "epitope_disjoint"]),
+    default=None,
+    help="Train/test split strategy. 'epitope_disjoint' (recommended) "
+    "ensures train and test share no epitopes. Overrides YAML.",
+)
+@click.option(
+    "--validation-file",
+    default=None,
+    help="Optional IEDB validation TSV. Expects matching embeddings at "
+    "<input-dir>/../embeddings_validation.",
+)
 @click.pass_context
 def predict(
     ctx: click.Context,

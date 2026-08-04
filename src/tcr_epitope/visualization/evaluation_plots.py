@@ -18,9 +18,6 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.metrics import (
-    ConfusionMatrixDisplay,
-    PrecisionRecallDisplay,
-    RocCurveDisplay,
     auc,
     precision_recall_curve,
     roc_curve,
@@ -28,13 +25,15 @@ from sklearn.metrics import (
 
 logger = logging.getLogger(__name__)
 
-plt.rcParams.update({
-    "font.size": 11,
-    "axes.titlesize": 13,
-    "figure.dpi": 150,
-    "savefig.dpi": 300,
-    "savefig.bbox": "tight",
-})
+plt.rcParams.update(
+    {
+        "font.size": 11,
+        "axes.titlesize": 13,
+        "figure.dpi": 150,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+    }
+)
 
 
 def plot_roc_comparison(
@@ -56,11 +55,10 @@ def plot_roc_comparison(
     fig, ax = plt.subplots(figsize=(8, 7))
     colors = plt.cm.Set2(np.linspace(0, 1, len(results)))
 
-    for result, color in zip(results, colors):
+    for result, color in zip(results, colors, strict=False):
         fpr, tpr, _ = roc_curve(result["y_true"], result["y_score"])
         roc_auc = auc(fpr, tpr)
-        ax.plot(fpr, tpr, color=color, lw=2,
-                label=f'{result["name"]} (AUC={roc_auc:.3f})')
+        ax.plot(fpr, tpr, color=color, lw=2, label=f'{result["name"]} (AUC={roc_auc:.3f})')
 
     ax.plot([0, 1], [0, 1], "k--", lw=1, alpha=0.5)
     ax.set_xlabel("False Positive Rate")
@@ -85,11 +83,10 @@ def plot_pr_comparison(
     fig, ax = plt.subplots(figsize=(8, 7))
     colors = plt.cm.Set2(np.linspace(0, 1, len(results)))
 
-    for result, color in zip(results, colors):
+    for result, color in zip(results, colors, strict=False):
         precision, recall, _ = precision_recall_curve(result["y_true"], result["y_score"])
         ap = auc(recall, precision)
-        ax.plot(recall, precision, color=color, lw=2,
-                label=f'{result["name"]} (AP={ap:.3f})')
+        ax.plot(recall, precision, color=color, lw=2, label=f'{result["name"]} (AP={ap:.3f})')
 
     ax.set_xlabel("Recall")
     ax.set_ylabel("Precision")
@@ -118,8 +115,11 @@ def plot_model_comparison_heatmap(
     title : str
         Plot title.
     """
-    metric_cols = [c for c in metrics_df.columns
-                   if c in ("roc_auc", "average_precision", "f1", "accuracy", "mcc")]
+    metric_cols = [
+        c
+        for c in metrics_df.columns
+        if c in ("roc_auc", "average_precision", "f1", "accuracy", "mcc")
+    ]
 
     if not metric_cols:
         logger.warning("No metric columns found for heatmap")
@@ -132,8 +132,14 @@ def plot_model_comparison_heatmap(
 
     fig, ax = plt.subplots(figsize=(10, max(6, len(pivot) * 0.4)))
     sns.heatmap(
-        pivot, annot=True, fmt=".3f", cmap="YlOrRd", ax=ax,
-        linewidths=0.5, vmin=0.5, vmax=1.0,
+        pivot,
+        annot=True,
+        fmt=".3f",
+        cmap="YlOrRd",
+        ax=ax,
+        linewidths=0.5,
+        vmin=0.5,
+        vmax=1.0,
     )
     ax.set_title(title)
     ax.set_xlabel("Metric")
@@ -171,8 +177,9 @@ def plot_bnn_uncertainty(
 
     # Uncertainty vs correctness
     correct = (mean_pred.round() == y_true).astype(float)
-    axes[0].scatter(mean_pred, std_pred, c=correct, cmap="RdYlGn",
-                    alpha=0.5, s=10, edgecolors="none")
+    axes[0].scatter(
+        mean_pred, std_pred, c=correct, cmap="RdYlGn", alpha=0.5, s=10, edgecolors="none"
+    )
     axes[0].set_xlabel("Mean Predicted Probability")
     axes[0].set_ylabel("Prediction Uncertainty (std)")
     axes[0].set_title("Uncertainty vs Prediction")
@@ -181,10 +188,9 @@ def plot_bnn_uncertainty(
     # Calibration
     n_bins = 10
     bin_edges = np.linspace(0, 1, n_bins + 1)
-    bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
     bin_means = []
     bin_true = []
-    for lo, hi in zip(bin_edges[:-1], bin_edges[1:]):
+    for lo, hi in zip(bin_edges[:-1], bin_edges[1:], strict=False):
         mask = (mean_pred >= lo) & (mean_pred < hi)
         if mask.sum() > 0:
             bin_means.append(mean_pred[mask].mean())

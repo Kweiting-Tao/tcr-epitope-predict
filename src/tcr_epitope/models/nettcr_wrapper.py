@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import subprocess
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -31,9 +30,7 @@ logger = logging.getLogger(__name__)
 def _check_nettcr_available() -> bool:
     """Check if NetTCR is installed locally."""
     try:
-        result = subprocess.run(
-            ["nettcr", "--help"], capture_output=True, text=True, timeout=10
-        )
+        result = subprocess.run(["nettcr", "--help"], capture_output=True, text=True, timeout=10)
         return result.returncode == 0 or "usage" in result.stderr.lower()
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
@@ -63,11 +60,13 @@ def prepare_nettcr_input(
         Path to formatted input file.
     """
     nettcr_df = df[["epitope", "cdr3a", "cdr3b"]].copy()
-    nettcr_df = nettcr_df.rename(columns={
-        "epitope": "peptide",
-        "cdr3a": "CDR3a",
-        "cdr3b": "CDR3b",
-    })
+    nettcr_df = nettcr_df.rename(
+        columns={
+            "epitope": "peptide",
+            "cdr3a": "CDR3a",
+            "cdr3b": "CDR3b",
+        }
+    )
 
     # Filter by peptide length (NetTCR limitation)
     nettcr_df = nettcr_df[nettcr_df["peptide"].str.len() <= max_peptide_length]
@@ -111,8 +110,10 @@ def run_nettcr_prediction(
 
     cmd = [
         "nettcr",
-        "-f", str(input_path),
-        "-o", str(output_file),
+        "-f",
+        str(input_path),
+        "-o",
+        str(output_file),
     ]
 
     try:

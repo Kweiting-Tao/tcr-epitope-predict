@@ -15,8 +15,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
 from tcr_epitope.evaluation.calibration import (
     calibrate_model_predictions,
     plot_calibration_summary,
@@ -31,6 +29,8 @@ from tcr_epitope.visualization.radar_chart import (
     plot_radar_by_embedding,
     plot_radar_chart,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def run_benchmark(
@@ -80,16 +80,20 @@ def run_benchmark(
     if per_epi_path.exists():
         per_epi = pd.read_csv(per_epi_path)
         # Focus on best model/embedding per (model, embedding) pair
-        top20 = (per_epi.dropna(subset=["auc"])
-                        .sort_values("n", ascending=False)
-                        .groupby(["model", "embedding"])
-                        .head(20))
+        top20 = (
+            per_epi.dropna(subset=["auc"])
+            .sort_values("n", ascending=False)
+            .groupby(["model", "embedding"])
+            .head(20)
+        )
         top20.to_csv(output_dir / "per_epitope_top20.csv", index=False)
         # Distribution figure
         try:
             import matplotlib
+
             matplotlib.use("Agg")
             import matplotlib.pyplot as plt
+
             fig, ax = plt.subplots(figsize=(7, 4))
             best_only = per_epi[(per_epi["model"] == "RandomForest")].dropna(subset=["auc"])
             if not best_only.empty:
@@ -125,13 +129,21 @@ def run_benchmark(
     for _, row in df.iterrows():
         if "y_true" in row and "y_score" in row:
             try:
-                y_true = json.loads(row["y_true"]) if isinstance(row["y_true"], str) else row["y_true"]
-                y_score = json.loads(row["y_score"]) if isinstance(row["y_score"], str) else row["y_score"]
-                roc_data.append({
-                    "name": f"{row['model']} ({row.get('embedding', 'unknown')})",
-                    "y_true": np.array(y_true),
-                    "y_score": np.array(y_score),
-                })
+                y_true = (
+                    json.loads(row["y_true"]) if isinstance(row["y_true"], str) else row["y_true"]
+                )
+                y_score = (
+                    json.loads(row["y_score"])
+                    if isinstance(row["y_score"], str)
+                    else row["y_score"]
+                )
+                roc_data.append(
+                    {
+                        "name": f"{row['model']} ({row.get('embedding', 'unknown')})",
+                        "y_true": np.array(y_true),
+                        "y_score": np.array(y_score),
+                    }
+                )
             except (json.JSONDecodeError, TypeError):
                 pass
 
@@ -149,7 +161,9 @@ def run_benchmark(
             continue
         try:
             y_true = json.loads(row["y_true"]) if isinstance(row["y_true"], str) else row["y_true"]
-            y_score = json.loads(row["y_score"]) if isinstance(row["y_score"], str) else row["y_score"]
+            y_score = (
+                json.loads(row["y_score"]) if isinstance(row["y_score"], str) else row["y_score"]
+            )
             y_true = np.array(y_true, dtype=float)
             y_score = np.array(y_score, dtype=float)
         except (json.JSONDecodeError, TypeError, ValueError):
@@ -166,22 +180,27 @@ def run_benchmark(
             all_calibration[model_label] = cal_results
 
             # Save reliability diagram per model
-            safe_name = model_label.replace(" ", "_").replace("(", "").replace(")", "").replace("+", "_")
+            safe_name = (
+                model_label.replace(" ", "_").replace("(", "").replace(")", "").replace("+", "_")
+            )
             plot_reliability_diagram(
-                cal_results, model_label,
+                cal_results,
+                model_label,
                 output_dir / f"reliability_{safe_name}.png",
             )
 
             # Collect ECE for summary
             for method_name, method_data in cal_results.items():
-                calibration_rows.append({
-                    "model": row["model"],
-                    "embedding": row.get("embedding", "unknown"),
-                    "calibration_method": method_name,
-                    "ece": method_data["ece"],
-                    "mce": method_data["mce"],
-                    "brier": method_data["brier"],
-                })
+                calibration_rows.append(
+                    {
+                        "model": row["model"],
+                        "embedding": row.get("embedding", "unknown"),
+                        "calibration_method": method_name,
+                        "ece": method_data["ece"],
+                        "mce": method_data["mce"],
+                        "brier": method_data["brier"],
+                    }
+                )
 
         except Exception as e:
             logger.warning(f"Calibration failed for {model_label}: {e}")
@@ -205,7 +224,8 @@ def run_benchmark(
     logger.info("Generating radar charts")
     try:
         plot_radar_by_embedding(
-            summary, output_dir / "radar",
+            summary,
+            output_dir / "radar",
             metrics=["roc_auc", "average_precision", "f1", "accuracy", "mcc", "calibration"],
         )
     except Exception as e:
@@ -213,7 +233,8 @@ def run_benchmark(
         # Try without calibration metric
         try:
             plot_radar_chart(
-                summary, output_dir / "radar" / "radar_all_models.png",
+                summary,
+                output_dir / "radar" / "radar_all_models.png",
                 metrics=["roc_auc", "average_precision", "f1", "accuracy", "mcc"],
                 title="All Models — Performance Comparison",
             )
@@ -232,7 +253,9 @@ def run_benchmark(
         }
         # Add calibration info if available
         if "ece" in best:
-            best_summary["best_ece_uncalibrated"] = float(best["ece"]) if pd.notna(best["ece"]) else None
+            best_summary["best_ece_uncalibrated"] = (
+                float(best["ece"]) if pd.notna(best["ece"]) else None
+            )
 
         with open(output_dir / "best_model.json", "w") as fh:
             json.dump(best_summary, fh, indent=2)

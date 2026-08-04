@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Literal
 
 import pandas as pd
 
@@ -117,20 +116,22 @@ def _clean_vdjdb_paired(df: pd.DataFrame) -> pd.DataFrame:
     if "species" in df.columns:
         df = df[df["species"].str.contains("Homo", case=False, na=False)]
 
-    result = pd.DataFrame({
-        "cdr3a": df["cdr3.alpha"].map(normalize_cdr3),
-        "cdr3b": df["cdr3.beta"].map(normalize_cdr3),
-        "v_gene_a": df.get("v.alpha", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_a": df.get("j.alpha", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "v_gene_b": df.get("v.beta", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_b": df.get("j.beta", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "epitope": df["antigen.epitope"].str.strip().str.upper(),
-        "hla_allele": df.get("mhc.a", pd.Series(dtype=str)).map(normalize_hla),
-        "source_db": "VDJdb",
-        "species": "HomoSapiens",
-        "antigen_gene": df.get("antigen.gene"),
-        "pmid": df.get("reference.id"),
-    })
+    result = pd.DataFrame(
+        {
+            "cdr3a": df["cdr3.alpha"].map(normalize_cdr3),
+            "cdr3b": df["cdr3.beta"].map(normalize_cdr3),
+            "v_gene_a": df.get("v.alpha", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_a": df.get("j.alpha", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "v_gene_b": df.get("v.beta", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_b": df.get("j.beta", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "epitope": df["antigen.epitope"].str.strip().str.upper(),
+            "hla_allele": df.get("mhc.a", pd.Series(dtype=str)).map(normalize_hla),
+            "source_db": "VDJdb",
+            "species": "HomoSapiens",
+            "antigen_gene": df.get("antigen.gene"),
+            "pmid": df.get("reference.id"),
+        }
+    )
 
     logger.info(f"VDJdb (paired) after cleaning: {len(result)} human entries")
     return result
@@ -146,17 +147,34 @@ def _clean_vdjdb_rowperchain(df: pd.DataFrame) -> pd.DataFrame:
 
     # Separate alpha and beta chains by Gene column
     alpha = df[df["Gene"] == "TRA"][
-        ["complex.id", "CDR3", "V", "J", "Species", "MHC A", "MHC B", "MHC class",
-         "Epitope", "Epitope gene", "Reference"]
-    ].rename(columns={
-        "CDR3": "cdr3a", "V": "v_gene_a", "J": "j_gene_a",
-    })
+        [
+            "complex.id",
+            "CDR3",
+            "V",
+            "J",
+            "Species",
+            "MHC A",
+            "MHC B",
+            "MHC class",
+            "Epitope",
+            "Epitope gene",
+            "Reference",
+        ]
+    ].rename(
+        columns={
+            "CDR3": "cdr3a",
+            "V": "v_gene_a",
+            "J": "j_gene_a",
+        }
+    )
 
-    beta = df[df["Gene"] == "TRB"][
-        ["complex.id", "CDR3", "V", "J"]
-    ].rename(columns={
-        "CDR3": "cdr3b", "V": "v_gene_b", "J": "j_gene_b",
-    })
+    beta = df[df["Gene"] == "TRB"][["complex.id", "CDR3", "V", "J"]].rename(
+        columns={
+            "CDR3": "cdr3b",
+            "V": "v_gene_b",
+            "J": "j_gene_b",
+        }
+    )
 
     # Merge on complex.id (paired chains)
     if "complex.id" in alpha.columns and alpha["complex.id"].notna().any():
@@ -167,20 +185,22 @@ def _clean_vdjdb_rowperchain(df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     # Standardize column names
-    result = pd.DataFrame({
-        "cdr3a": paired["cdr3a"].map(normalize_cdr3),
-        "cdr3b": paired["cdr3b"].map(normalize_cdr3),
-        "v_gene_a": paired["v_gene_a"].map(normalize_vj_gene),
-        "j_gene_a": paired["j_gene_a"].map(normalize_vj_gene),
-        "v_gene_b": paired["v_gene_b"].map(normalize_vj_gene),
-        "j_gene_b": paired["j_gene_b"].map(normalize_vj_gene),
-        "epitope": paired["Epitope"].str.strip().str.upper(),
-        "hla_allele": paired["MHC A"].map(normalize_hla),
-        "source_db": "VDJdb",
-        "species": paired["Species"],
-        "antigen_gene": paired.get("Epitope gene"),
-        "pmid": paired.get("Reference"),
-    })
+    result = pd.DataFrame(
+        {
+            "cdr3a": paired["cdr3a"].map(normalize_cdr3),
+            "cdr3b": paired["cdr3b"].map(normalize_cdr3),
+            "v_gene_a": paired["v_gene_a"].map(normalize_vj_gene),
+            "j_gene_a": paired["j_gene_a"].map(normalize_vj_gene),
+            "v_gene_b": paired["v_gene_b"].map(normalize_vj_gene),
+            "j_gene_b": paired["j_gene_b"].map(normalize_vj_gene),
+            "epitope": paired["Epitope"].str.strip().str.upper(),
+            "hla_allele": paired["MHC A"].map(normalize_hla),
+            "source_db": "VDJdb",
+            "species": paired["Species"],
+            "antigen_gene": paired.get("Epitope gene"),
+            "pmid": paired.get("Reference"),
+        }
+    )
 
     # Filter human only
     result = result[result["species"].str.contains("Homo", case=False, na=False)]
@@ -208,20 +228,22 @@ def clean_mcpas(df: pd.DataFrame) -> pd.DataFrame:
     if "Species" in df.columns:
         df = df[df["Species"].str.contains("Human", case=False, na=False)]
 
-    result = pd.DataFrame({
-        "cdr3a": df.get("CDR3.alpha.aa", pd.Series(dtype=str)).map(normalize_cdr3),
-        "cdr3b": df.get("CDR3.beta.aa", pd.Series(dtype=str)).map(normalize_cdr3),
-        "v_gene_a": df.get("TRAV", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_a": df.get("TRAJ", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "v_gene_b": df.get("TRBV", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_b": df.get("TRBJ", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "epitope": df.get("Epitope.peptide", pd.Series(dtype=str)).str.strip().str.upper(),
-        "hla_allele": df.get("MHC", pd.Series(dtype=str)).map(normalize_hla),
-        "source_db": "McPAS",
-        "species": "HomoSapiens",
-        "antigen_gene": df.get("Antigen.protein"),
-        "pmid": df.get("PubMed.ID"),
-    })
+    result = pd.DataFrame(
+        {
+            "cdr3a": df.get("CDR3.alpha.aa", pd.Series(dtype=str)).map(normalize_cdr3),
+            "cdr3b": df.get("CDR3.beta.aa", pd.Series(dtype=str)).map(normalize_cdr3),
+            "v_gene_a": df.get("TRAV", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_a": df.get("TRAJ", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "v_gene_b": df.get("TRBV", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_b": df.get("TRBJ", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "epitope": df.get("Epitope.peptide", pd.Series(dtype=str)).str.strip().str.upper(),
+            "hla_allele": df.get("MHC", pd.Series(dtype=str)).map(normalize_hla),
+            "source_db": "McPAS",
+            "species": "HomoSapiens",
+            "antigen_gene": df.get("Antigen.protein"),
+            "pmid": df.get("PubMed.ID"),
+        }
+    )
 
     logger.info(f"McPAS after cleaning: {len(result)} entries")
     return result
@@ -274,20 +296,22 @@ def clean_iedb(df: pd.DataFrame) -> pd.DataFrame:
 
     df_renamed = df.rename(columns=available)
 
-    result = pd.DataFrame({
-        "cdr3a": df_renamed.get("cdr3a", pd.Series(dtype=str)).map(normalize_cdr3),
-        "cdr3b": df_renamed.get("cdr3b", pd.Series(dtype=str)).map(normalize_cdr3),
-        "v_gene_a": df_renamed.get("v_gene_a", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_a": df_renamed.get("j_gene_a", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "v_gene_b": df_renamed.get("v_gene_b", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "j_gene_b": df_renamed.get("j_gene_b", pd.Series(dtype=str)).map(normalize_vj_gene),
-        "epitope": df_renamed.get("epitope", pd.Series(dtype=str)).str.strip().str.upper(),
-        "hla_allele": df_renamed.get("hla_allele", pd.Series(dtype=str)).map(normalize_hla),
-        "source_db": "IEDB",
-        "species": "HomoSapiens",
-        "antigen_gene": df_renamed.get("antigen_gene"),
-        "pmid": df_renamed.get("pmid"),
-    })
+    result = pd.DataFrame(
+        {
+            "cdr3a": df_renamed.get("cdr3a", pd.Series(dtype=str)).map(normalize_cdr3),
+            "cdr3b": df_renamed.get("cdr3b", pd.Series(dtype=str)).map(normalize_cdr3),
+            "v_gene_a": df_renamed.get("v_gene_a", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_a": df_renamed.get("j_gene_a", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "v_gene_b": df_renamed.get("v_gene_b", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "j_gene_b": df_renamed.get("j_gene_b", pd.Series(dtype=str)).map(normalize_vj_gene),
+            "epitope": df_renamed.get("epitope", pd.Series(dtype=str)).str.strip().str.upper(),
+            "hla_allele": df_renamed.get("hla_allele", pd.Series(dtype=str)).map(normalize_hla),
+            "source_db": "IEDB",
+            "species": "HomoSapiens",
+            "antigen_gene": df_renamed.get("antigen_gene"),
+            "pmid": df_renamed.get("pmid"),
+        }
+    )
 
     logger.info(f"IEDB after cleaning: {len(result)} entries")
     return result

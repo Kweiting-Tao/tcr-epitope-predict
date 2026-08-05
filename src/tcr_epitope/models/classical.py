@@ -55,6 +55,7 @@ def train_classical_models(
     eval_cfg: dict,
     seed: int = 42,
     groups: np.ndarray | None = None,
+    sample_ids: np.ndarray | None = None,
     return_estimators: bool = False,
 ) -> list[dict]:
     """Train and evaluate classical ML models.
@@ -73,6 +74,8 @@ def train_classical_models(
         Random seed.
     groups : np.ndarray | None
         Group labels for grouped cross-validation (e.g., epitope IDs).
+    sample_ids : np.ndarray | None
+        Stable sample identifiers persisted with split assignments and predictions.
 
     Returns
     -------
@@ -83,6 +86,9 @@ def train_classical_models(
     n_splits = eval_cfg.get("cross_validation", {}).get("n_splits", 5)
     test_size = eval_cfg.get("cross_validation", {}).get("test_size", 0.2)
     split_strategy = eval_cfg.get("cross_validation", {}).get("split_strategy", "random")
+    sample_ids = np.asarray(sample_ids) if sample_ids is not None else np.arange(len(y)).astype(str)
+    if len(sample_ids) != len(y):
+        raise ValueError("sample_ids must contain one identifier per row")
 
     # Split: either random-stratified (the old behaviour, leaks epitopes) or
     # epitope-disjoint (the correct setting — train and test share no epitopes).
@@ -102,24 +108,22 @@ def train_classical_models(
     else:
         from sklearn.model_selection import train_test_split
 
+        all_indices = np.arange(len(y))
+        train_idx, test_idx = train_test_split(
+            all_indices,
+            test_size=test_size,
+            random_state=seed,
+            stratify=y,
+        )
+        X_train, X_test = X[train_idx], X[test_idx]
+        y_train, y_test = y[train_idx], y[test_idx]
         if groups is not None:
-            (X_train, X_test, y_train, y_test, groups_train, groups_test) = train_test_split(
-                X,
-                y,
-                groups,
-                test_size=test_size,
-                random_state=seed,
-                stratify=y,
-            )
+            groups_train, groups_test = groups[train_idx], groups[test_idx]
         else:
-            X_train, X_test, y_train, y_test = train_test_split(
-                X,
-                y,
-                test_size=test_size,
-                random_state=seed,
-                stratify=y,
-            )
             groups_train = groups_test = None
+
+    row_ids_train = list(map(str, sample_ids[train_idx]))
+    row_ids_test = list(map(str, sample_ids[test_idx]))
 
     # Inner-CV strategy for hyperparameter search
     inner_cv = min(n_splits, 5)
@@ -170,6 +174,8 @@ def train_classical_models(
         if groups_test is not None:
             lr_metrics["epitopes_test"] = list(map(str, groups_test))
         lr_metrics["split_strategy"] = split_strategy
+        lr_metrics["row_ids_train"] = row_ids_train
+        lr_metrics["row_ids_test"] = row_ids_test
         if return_estimators:
             lr_metrics["_estimator"] = best_lr
         results.append(lr_metrics)
@@ -212,6 +218,8 @@ def train_classical_models(
         if groups_test is not None:
             rf_metrics["epitopes_test"] = list(map(str, groups_test))
         rf_metrics["split_strategy"] = split_strategy
+        rf_metrics["row_ids_train"] = row_ids_train
+        rf_metrics["row_ids_test"] = row_ids_test
         if return_estimators:
             rf_metrics["_estimator"] = best_rf
         # Save top-50 feature importances
@@ -268,6 +276,8 @@ def train_classical_models(
         if groups_test is not None:
             mlp_metrics["epitopes_test"] = list(map(str, groups_test))
         mlp_metrics["split_strategy"] = split_strategy
+        mlp_metrics["row_ids_train"] = row_ids_train
+        mlp_metrics["row_ids_test"] = row_ids_test
         if return_estimators:
             mlp_metrics["_estimator"] = mlp_pipe
         results.append(mlp_metrics)

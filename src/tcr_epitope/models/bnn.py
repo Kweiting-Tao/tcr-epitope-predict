@@ -17,6 +17,7 @@ Reference:
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -72,6 +73,8 @@ def train_bnn(
     seed: int = 42,
     device: str = "auto",
     groups: np.ndarray | None = None,
+    sample_ids: np.ndarray | None = None,
+    checkpoint_path: Path | None = None,
 ) -> dict:
     """Train a Bayesian Neural Network using Pyro SVI.
 
@@ -119,6 +122,9 @@ def train_bnn(
     # Train/test split (match classical.py behaviour)
     test_size = eval_cfg.get("cross_validation", {}).get("test_size", 0.2)
     split_strategy = eval_cfg.get("cross_validation", {}).get("split_strategy", "random")
+    sample_ids = np.asarray(sample_ids) if sample_ids is not None else np.arange(len(y)).astype(str)
+    if len(sample_ids) != len(y):
+        raise ValueError("sample_ids must contain one identifier per row")
 
     if split_strategy == "epitope_disjoint" and groups is not None:
         from tcr_epitope.evaluation.cross_validation import epitope_disjoint_split
@@ -133,24 +139,16 @@ def train_bnn(
         y_train, y_test = y[train_idx], y[test_idx]
         groups_test = groups[test_idx]
     else:
-        if groups is not None:
-            X_train, X_test, y_train, y_test, _, groups_test = train_test_split(
-                X,
-                y,
-                groups,
-                test_size=test_size,
-                random_state=seed,
-                stratify=y,
-            )
-        else:
-            X_train, X_test, y_train, y_test = train_test_split(
-                X,
-                y,
-                test_size=test_size,
-                random_state=seed,
-                stratify=y,
-            )
-            groups_test = None
+        all_indices = np.arange(len(y))
+        train_idx, test_idx = train_test_split(
+            all_indices,
+            test_size=test_size,
+            random_state=seed,
+            stratify=y,
+        )
+        X_train, X_test = X[train_idx], X[test_idx]
+        y_train, y_test = y[train_idx], y[test_idx]
+        groups_test = groups[test_idx] if groups is not None else None
 
     # Scale features
     scaler = StandardScaler()
@@ -270,6 +268,27 @@ def train_bnn(
     if groups_test is not None:
         metrics["epitopes_test"] = list(map(str, groups_test))
     metrics["split_strategy"] = split_strategy
+    metrics["row_ids_train"] = list(map(str, sample_ids[train_idx]))
+    metrics["row_ids_test"] = list(map(str, sample_ids[test_idx]))
+
+    if checkpoint_path is not None:
+        checkpoint_path = Path(checkpoint_path)
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "format": "tcr_epitope_pyro_bnn_v1",
+                "input_dim": input_dim,
+                "hidden_dims": hidden_dims,
+                "seed": seed,
+                "bnn_config": bnn_cfg,
+                "scaler_mean": scaler.mean_,
+                "scaler_scale": scaler.scale_,
+                "param_store_state": pyro.get_param_store().get_state(),
+            },
+            checkpoint_path,
+        )
+        metrics["checkpoint_path"] = str(checkpoint_path)
+        logger.info(f"BNN checkpoint saved: {checkpoint_path}")
 
     logger.info(
         f"BNN: AUC={metrics['roc_auc']:.3f}, F1={metrics['f1']:.3f}, "

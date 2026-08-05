@@ -45,6 +45,20 @@ The repository contains:
 - unit tests and GitHub Actions configuration;
 - analysis notebooks, including an explicitly marked unexecuted results scaffold.
 
+## Persisted artifact contract
+
+Every processed row receives stable `tcr_id`, `epitope_id`, and `row_id` values. The embedding
+stage writes `epitope_index.tsv` and `tcr_paired_index.tsv` next to each numerical `.npy` array;
+the prediction stage joins by those identifiers and refuses ambiguous best-effort alignment.
+
+Each stage also writes `run_metadata.json` and `artifact_manifest.tsv` with configuration,
+input hashes, file hashes, and array/table dimensions. Classical fitted models are stored under
+`predictions/models/`, while `predictions.tsv`, `iedb_predictions.tsv`, and
+`split_assignments.tsv` retain row-level scores and the exact train/test membership. These files
+are the minimum evidence needed to reconstruct a reported metric after a notebook rerun. When
+the Bayesian model is enabled, its Pyro parameter-store state, architecture, scaler statistics,
+seed, and configuration are stored as a `.pt` checkpoint in the same models directory.
+
 ## Research-code status
 
 - This is a research prototype, not a clinical or production predictor.

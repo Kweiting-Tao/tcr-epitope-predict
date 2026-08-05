@@ -19,6 +19,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tcr_epitope.artifacts import (
+    ensure_artifact_ids,
+    write_artifact_manifest,
+    write_run_metadata,
+)
 from tcr_epitope.data.cleaners import CLEANERS
 from tcr_epitope.data.statistics import generate_data_report
 
@@ -124,7 +129,9 @@ def _generate_negatives(
     rng = np.random.default_rng(seed)
     n_neg = int(len(df) * ratio)
 
-    positives = df.copy()
+    # Recompute identifiers after shuffling because ``epitope_id`` and
+    # ``row_id`` describe the concrete pair, not merely the source row.
+    positives = df.drop(columns=["tcr_id", "epitope_id", "row_id"], errors="ignore").copy()
     positives["label"] = 1
 
     if positives.empty:
@@ -178,7 +185,7 @@ def _generate_negatives(
     else:
         raise ValueError(f"Unknown negative sampling strategy: {strategy}")
 
-    return pd.concat([positives, neg_df], ignore_index=True)
+    return ensure_artifact_ids(pd.concat([positives, neg_df], ignore_index=True))
 
 
 def integrate_databases(
@@ -241,6 +248,7 @@ def integrate_databases(
 
     train_df = pd.concat(training_dfs, ignore_index=True)
     train_df = _apply_filters(train_df, filters)
+    train_df = ensure_artifact_ids(train_df)
 
     # 3. Save paired data (before negative sampling) for stitchr
     paired_path = output_dir / "paired_tcr_epitope.tsv"
@@ -262,6 +270,7 @@ def integrate_databases(
     if validation_dfs:
         val_df = pd.concat(validation_dfs, ignore_index=True)
         val_df = _apply_filters(val_df, filters)
+        val_df = ensure_artifact_ids(val_df)
         val_with_neg = _generate_negatives(val_df, **negative_cfg)
         val_with_neg.to_csv(val_path, sep="\t", index=False)
         logger.info(f"Saved validation data: {val_path} ({len(val_with_neg)} rows)")
@@ -291,6 +300,15 @@ def integrate_databases(
     }
     with open(output_dir / "integration_summary.json", "w") as fh:
         json.dump(summary, fh, indent=2)
+
+    write_run_metadata(
+        output_dir,
+        stage="integration",
+        source_files=sorted(path for path in input_dir.glob("*") if path.is_file()),
+        configuration={"filters": filters, "negative_sampling": negative_cfg},
+        seed=negative_cfg.get("seed", 42),
+    )
+    write_artifact_manifest(output_dir)
 
     logger.info(
         f"Data integration complete. Training: {len(train_with_neg)}, "

@@ -21,6 +21,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tcr_epitope.artifacts import (
+    ensure_artifact_ids,
+    write_artifact_manifest,
+    write_run_metadata,
+)
 from tcr_epitope.embedding.blosum import embed_blosum62
 from tcr_epitope.embedding.kmer import embed_kmer_bow
 
@@ -87,6 +92,7 @@ def run_embedding_pipeline(
     for old_name, new_name in _COL_ALIASES.items():
         if old_name in df.columns and new_name not in df.columns:
             df[new_name] = df[old_name]
+    df = ensure_artifact_ids(df)
 
     logger.info(f"Loaded {len(df)} records for embedding")
 
@@ -114,7 +120,14 @@ def run_embedding_pipeline(
                 continue
 
             logger.info(f"Embedding epitopes with {name}")
-            seqs = df["epitope"].dropna().unique().tolist()
+            epitope_index = (
+                df.loc[df["epitope"].notna(), ["epitope_id", "epitope"]]
+                .drop_duplicates(subset=["epitope_id"], keep="first")
+                .reset_index(drop=True)
+            )
+            epitope_index.insert(0, "embedding_row", np.arange(len(epitope_index)))
+            epitope_index.to_csv(output_dir / "epitope_index.tsv", sep="\t", index=False)
+            seqs = epitope_index["epitope"].tolist()
             outpath = output_dir / f"epitope_{name}.npy"
 
             if name == "esm2":
@@ -172,11 +185,24 @@ def run_embedding_pipeline(
                 logger.warning(f"Unknown TCR embedding method: {name}")
                 continue
 
-            # Embed both chains
+            chain_indexes: dict[str, pd.DataFrame] = {}
+
+            # Embed both chains and persist the exact sample-to-array mapping.
             for chain, col in [("alpha", "cdr3a"), ("beta", "cdr3b")]:
                 full_col = f"TR{'A' if chain == 'alpha' else 'B'}_full"
                 seq_col = full_col if full_col in df.columns else col
-                seqs = df[seq_col].dropna().tolist()
+                valid = df[seq_col].notna()
+                chain_index = df.loc[
+                    valid,
+                    ["row_id", "tcr_id", "cdr3a", "cdr3b", "epitope"],
+                ].copy()
+                chain_index["embedded_sequence"] = df.loc[valid, seq_col].to_numpy()
+                chain_index.insert(0, "embedding_row", np.arange(len(chain_index)))
+                chain_index.to_csv(
+                    output_dir / f"tcr_{chain}_index.tsv", sep="\t", index=False
+                )
+                chain_indexes[chain] = chain_index
+                seqs = chain_index["embedded_sequence"].tolist()
 
                 logger.info(f"Embedding TCR {chain} with {name} ({len(seqs)} sequences)")
                 outpath = output_dir / f"tcr_{chain}_{name}.npy"
@@ -191,25 +217,56 @@ def run_embedding_pipeline(
                 del embeddings
                 gc.collect()
 
-            # Concatenate alpha + beta for UMAP
+            # Concatenate alpha + beta only after an explicit row-id join.
             alpha_path = results.get(f"tcr_alpha_{name}")
             beta_path = results.get(f"tcr_beta_{name}")
             if alpha_path and beta_path:
                 alpha_emb = np.load(alpha_path)
                 beta_emb = np.load(beta_path)
-                min_len = min(len(alpha_emb), len(beta_emb))
-                concat_emb = np.concatenate([alpha_emb[:min_len], beta_emb[:min_len]], axis=1)
+                alpha_index = chain_indexes["alpha"]
+                beta_index = chain_indexes["beta"]
+                shared = alpha_index[["row_id", "tcr_id"]].merge(
+                    beta_index[["row_id", "tcr_id"]],
+                    on=["row_id", "tcr_id"],
+                    how="inner",
+                    validate="one_to_one",
+                )
+                if len(shared) != len(df):
+                    raise ValueError(
+                        "Paired TCR embedding requires both alpha and beta sequences "
+                        "for every row: "
+                        f"{len(shared)} aligned rows for {len(df)} input rows"
+                    )
+                alpha_row = dict(
+                    zip(alpha_index["row_id"], alpha_index["embedding_row"], strict=False)
+                )
+                beta_row = dict(
+                    zip(beta_index["row_id"], beta_index["embedding_row"], strict=False)
+                )
+                ordered_row_ids = df["row_id"].tolist()
+                concat_emb = np.concatenate(
+                    [
+                        alpha_emb[[alpha_row[row_id] for row_id in ordered_row_ids]],
+                        beta_emb[[beta_row[row_id] for row_id in ordered_row_ids]],
+                    ],
+                    axis=1,
+                )
                 concat_path = output_dir / f"tcr_paired_{name}.npy"
                 np.save(concat_path, concat_emb)
                 results[f"tcr_paired_{name}"] = concat_path
+                paired_index = df[
+                    ["row_id", "tcr_id", "cdr3a", "cdr3b", "epitope"]
+                ].copy()
+                paired_index.insert(0, "embedding_row", np.arange(len(paired_index)))
+                paired_index.to_csv(output_dir / "tcr_paired_index.tsv", sep="\t", index=False)
 
                 # UMAP for concatenated
                 try:
                     umap_fn = _lazy_import_umap()
                     umap_fn(
                         embeddings=concat_emb,
-                        labels=df["epitope"].iloc[:min_len].tolist(),
-                        metadata_df=df.iloc[:min_len],
+                        labels=df["epitope"].tolist(),
+                        metadata_df=df,
                         output_dir=output_dir / f"umap_tcr_paired_{name}",
                         umap_cfg=umap_cfg,
                         title=f"TCR Paired Embedding: {name}",
@@ -220,5 +277,17 @@ def run_embedding_pipeline(
                 del concat_emb
                 gc.collect()
 
+    write_run_metadata(
+        output_dir,
+        stage="embedding",
+        source_files=[input_path],
+        configuration={
+            "embedding": embedding_cfg,
+            "umap": umap_cfg,
+            "target": target,
+            "device": device,
+        },
+    )
+    write_artifact_manifest(output_dir)
     logger.info(f"Embedding pipeline complete. {len(results)} embeddings generated.")
     return results

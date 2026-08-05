@@ -35,6 +35,8 @@ include { RUN_EVALUATION }  from './workflows/evaluation'
 workflow {
     main:
 
+    config_file = file(params.config)
+
     // Step 1: Data Acquisition
     if (!params.skip_download) {
         DOWNLOAD_DATA(params.config, params.raw_dir)
@@ -44,27 +46,29 @@ workflow {
     }
 
     // Step 2: Data Cleaning & Integration
-    CLEAN_INTEGRATE(raw_ch.collect(), params.config)
+    CLEAN_INTEGRATE(raw_ch.collect(), config_file)
 
     // Step 3: Full-length TCR Reconstruction (Stitchr)
     if (!params.skip_stitchr) {
-        RUN_STITCHR(CLEAN_INTEGRATE.out.paired_data, params.config)
+        RUN_STITCHR(CLEAN_INTEGRATE.out.paired_data, config_file)
         processed_data = RUN_STITCHR.out.full_length_data
     } else {
         processed_data = CLEAN_INTEGRATE.out.paired_data
     }
 
     // Step 4: Sequence Embedding
-    RUN_EMBEDDING(processed_data, CLEAN_INTEGRATE.out.training_data, params.config)
+    RUN_EMBEDDING(processed_data, CLEAN_INTEGRATE.out.training_data, config_file)
 
     // Step 5: ML Prediction
-    RUN_PREDICTION(RUN_EMBEDDING.out.embeddings, CLEAN_INTEGRATE.out.training_data, params.config)
+    RUN_PREDICTION(RUN_EMBEDDING.out.embeddings, processed_data, config_file)
 
     // Step 6: Evaluation & Benchmarking
-    RUN_EVALUATION(RUN_PREDICTION.out.results, params.config)
+    RUN_EVALUATION(RUN_PREDICTION.out.results, config_file)
 
-    // ---- On Complete ----
-    onComplete:
+}
+
+// ---- On Complete ----
+workflow.onComplete {
     log.info """
     ==============================================
     TCR-Epitope Prediction Pipeline Complete

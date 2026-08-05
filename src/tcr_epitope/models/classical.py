@@ -23,7 +23,7 @@ from sklearn.metrics import (
     matthews_corrcoef,
     roc_auc_score,
 )
-from sklearn.model_selection import GridSearchCV
+from sklearn.model_selection import GridSearchCV, GroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -124,8 +124,6 @@ def train_classical_models(
     # Inner-CV strategy for hyperparameter search
     inner_cv = min(n_splits, 5)
     if groups_train is not None and split_strategy == "epitope_disjoint":
-        from sklearn.model_selection import GroupKFold
-
         inner_cv = GroupKFold(n_splits=min(n_splits, 5))
 
     # --- Logistic Regression (gated: enable with classical.logistic_regression.enabled=true) ---

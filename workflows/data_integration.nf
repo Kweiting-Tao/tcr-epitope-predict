@@ -14,12 +14,22 @@ process CLEAN_INTEGRATE {
     path config
 
     output:
-    path "paired_tcr_epitope.tsv", emit: paired_data
-    path "training_data.tsv", emit: training_data
+    path "processed/paired_tcr_epitope.tsv", emit: paired_data
+    path "processed/training_data.tsv", emit: training_data
+    path "processed/validation_data.tsv", optional: true, emit: validation_data
+    path "processed/integration_summary.json", emit: integration_summary
 
     script:
     """
-    tcr-predict clean -i data/raw -o data/processed -c ${config}
+    tcr-predict -c ${config} clean -i . -o processed
+    """
+
+    stub:
+    """
+    mkdir -p processed
+    touch processed/paired_tcr_epitope.tsv
+    touch processed/training_data.tsv
+    touch processed/integration_summary.json
     """
 }
 
@@ -34,4 +44,6 @@ workflow INTEGRATE_DATA {
     emit:
     paired_data = CLEAN_INTEGRATE.out.paired_data
     training_data = CLEAN_INTEGRATE.out.training_data
+    validation_data = CLEAN_INTEGRATE.out.validation_data
+    integration_summary = CLEAN_INTEGRATE.out.integration_summary
 }

@@ -11,7 +11,7 @@ process RUN_PREDICTION {
 
     input:
     path embeddings
-    path training_data
+    path processed_data
     path config
 
     output:
@@ -19,18 +19,26 @@ process RUN_PREDICTION {
 
     script:
     """
-    tcr-predict predict -i data/results/embeddings -o data/results/predictions -c ${config}
+    tcr-predict -c ${config} predict \
+        -i ${embeddings} \
+        -o predictions \
+        --data-file ${processed_data}
+    """
+
+    stub:
+    """
+    mkdir -p predictions
     """
 }
 
 workflow PREDICT_BINDING {
     take:
     embeddings
-    training_data
+    processed_data
     config
 
     main:
-    RUN_PREDICTION(embeddings, training_data, config)
+    RUN_PREDICTION(embeddings, processed_data, config)
 
     emit:
     results = RUN_PREDICTION.out.results

@@ -23,7 +23,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from tcr_epitope.models.bnn import train_bnn
 from tcr_epitope.models.classical import train_classical_models
 
 logger = logging.getLogger(__name__)
@@ -394,6 +393,8 @@ def run_prediction_pipeline(
         bnn_cfg = model_cfg.get("bayesian", {}).get("bnn", {})
         if "bayesian" in model_cfg and bnn_cfg.get("enabled", True):
             try:
+                from tcr_epitope.models.bnn import train_bnn
+
                 bnn_results = train_bnn(
                     X,
                     y,

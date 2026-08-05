@@ -18,7 +18,12 @@ process RUN_EVALUATION {
 
     script:
     """
-    tcr-predict evaluate -i data/results/predictions -o results/evaluation -c ${config}
+    tcr-predict -c ${config} evaluate -i ${predictions} -o evaluation
+    """
+
+    stub:
+    """
+    mkdir -p evaluation
     """
 }
 

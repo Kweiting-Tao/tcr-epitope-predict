@@ -110,7 +110,7 @@ def plot_radar_chart(
 
     # Color palette — distinct, colorblind-friendly
     n_models = len(metrics_df)
-    cmap = plt.cm.get_cmap("tab10", max(n_models, 10))
+    cmap = plt.get_cmap("tab10", max(n_models, 10))
     colors = [cmap(i) for i in range(n_models)]
 
     # Create figure

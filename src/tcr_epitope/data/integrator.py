@@ -29,6 +29,16 @@ def _read_raw_file(path: Path) -> pd.DataFrame:
     """Read raw file (TSV or CSV) into DataFrame."""
     suffix = path.suffix.lower()
     if suffix == ".csv":
+        # IEDB receptor exports use a two-row header (section, field).
+        # Flatten it to the names expected by ``clean_iedb``.  Other CSVs
+        # retain the ordinary one-row header path.
+        if "iedb" in path.name.lower():
+            probe = pd.read_csv(path, nrows=2, header=None, low_memory=False)
+            second_row = " ".join(probe.iloc[1].astype(str).tolist()).lower()
+            if "cdr3 curated" in second_row and "mhc allele names" in second_row:
+                df = pd.read_csv(path, header=[0, 1], low_memory=False)
+                df.columns = [f"{section} - {field}" for section, field in df.columns]
+                return df
         return pd.read_csv(path, low_memory=False)
     elif suffix in (".tsv", ".txt"):
         return pd.read_csv(path, sep="\t", low_memory=False)
@@ -117,6 +127,9 @@ def _generate_negatives(
     positives = df.copy()
     positives["label"] = 1
 
+    if positives.empty:
+        raise ValueError("Cannot generate negatives from an empty positive dataset")
+
     if strategy == "shuffle_epitope":
         # Iteratively shuffle until we reach the target count — the naive
         # one-shot approach loses ~30% of negatives to accidental positive
@@ -127,26 +140,34 @@ def _generate_negatives(
         collected: list[pd.DataFrame] = []
         collected_keys: set = set()
         attempts = 0
-        max_attempts = 10
+        max_attempts = 100
         while sum(len(c) for c in collected) < n_neg and attempts < max_attempts:
-            batch_size = max(n_neg - sum(len(c) for c in collected), 1000)
+            batch_size = max(2 * (n_neg - sum(len(c) for c in collected)), 1000)
             batch = (
                 df.sample(n=batch_size, replace=True, random_state=seed + attempts)
                 .copy()
                 .reset_index(drop=True)
             )
-            shuffled = batch["epitope"].values.copy()
+            shuffled = batch["epitope"].to_numpy(dtype=object, copy=True)
             rng.shuffle(shuffled)
             batch["epitope"] = shuffled
             keys = list(zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False))
-            mask = [(k not in pos_keys) and (k not in collected_keys) for k in keys]
-            batch = batch[mask]
-            for k in zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False):
+            batch["_negative_key"] = keys
+            batch = batch[~batch["_negative_key"].isin(pos_keys)]
+            batch = batch[~batch["_negative_key"].isin(collected_keys)]
+            batch = batch.drop_duplicates(subset=["_negative_key"])
+            for k in batch["_negative_key"]:
                 collected_keys.add(k)
+            batch = batch.drop(columns=["_negative_key"])
             collected.append(batch)
             attempts += 1
 
         neg_df = pd.concat(collected, ignore_index=True).head(n_neg)
+        if len(neg_df) != n_neg:
+            raise RuntimeError(
+                "Negative sampling did not reach the requested 1:1 target: "
+                f"generated {len(neg_df)} of {n_neg} after {attempts} rounds"
+            )
         neg_df["label"] = 0
 
         logger.info(
@@ -252,12 +273,17 @@ def integrate_databases(
     generate_data_report(train_df, stats_dir, title="Training Data Report")
 
     # 7. Save integration summary
+    validation_rows = len(val_with_neg) if validation_dfs else 0
+    validation_positives = int((val_with_neg["label"] == 1).sum()) if validation_dfs else 0
+    validation_negatives = int((val_with_neg["label"] == 0).sum()) if validation_dfs else 0
     summary = {
         "databases": list(merged_dfs.keys()),
         "training_rows": len(train_with_neg),
         "training_positives": int((train_with_neg["label"] == 1).sum()),
         "training_negatives": int((train_with_neg["label"] == 0).sum()),
-        "validation_rows": len(val_df) if validation_dfs else 0,
+        "validation_rows": validation_rows,
+        "validation_positives": validation_positives,
+        "validation_negatives": validation_negatives,
         "unique_epitopes": int(train_df["epitope"].nunique()),
         "unique_cdr3a": int(train_df["cdr3a"].nunique()),
         "unique_cdr3b": int(train_df["cdr3b"].nunique()),

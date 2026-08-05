@@ -19,6 +19,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tcr_epitope.artifacts import (
+    ensure_artifact_ids,
+    write_artifact_manifest,
+    write_run_metadata,
+)
 from tcr_epitope.data.cleaners import CLEANERS
 from tcr_epitope.data.statistics import generate_data_report
 
@@ -29,6 +34,16 @@ def _read_raw_file(path: Path) -> pd.DataFrame:
     """Read raw file (TSV or CSV) into DataFrame."""
     suffix = path.suffix.lower()
     if suffix == ".csv":
+        # IEDB receptor exports use a two-row header (section, field).
+        # Flatten it to the names expected by ``clean_iedb``.  Other CSVs
+        # retain the ordinary one-row header path.
+        if "iedb" in path.name.lower():
+            probe = pd.read_csv(path, nrows=2, header=None, low_memory=False)
+            second_row = " ".join(probe.iloc[1].astype(str).tolist()).lower()
+            if "cdr3 curated" in second_row and "mhc allele names" in second_row:
+                df = pd.read_csv(path, header=[0, 1], low_memory=False)
+                df.columns = [f"{section} - {field}" for section, field in df.columns]
+                return df
         return pd.read_csv(path, low_memory=False)
     elif suffix in (".tsv", ".txt"):
         return pd.read_csv(path, sep="\t", low_memory=False)
@@ -114,8 +129,13 @@ def _generate_negatives(
     rng = np.random.default_rng(seed)
     n_neg = int(len(df) * ratio)
 
-    positives = df.copy()
+    # Recompute identifiers after shuffling because ``epitope_id`` and
+    # ``row_id`` describe the concrete pair, not merely the source row.
+    positives = df.drop(columns=["tcr_id", "epitope_id", "row_id"], errors="ignore").copy()
     positives["label"] = 1
+
+    if positives.empty:
+        raise ValueError("Cannot generate negatives from an empty positive dataset")
 
     if strategy == "shuffle_epitope":
         # Iteratively shuffle until we reach the target count — the naive
@@ -127,26 +147,34 @@ def _generate_negatives(
         collected: list[pd.DataFrame] = []
         collected_keys: set = set()
         attempts = 0
-        max_attempts = 10
+        max_attempts = 100
         while sum(len(c) for c in collected) < n_neg and attempts < max_attempts:
-            batch_size = max(n_neg - sum(len(c) for c in collected), 1000)
+            batch_size = max(2 * (n_neg - sum(len(c) for c in collected)), 1000)
             batch = (
                 df.sample(n=batch_size, replace=True, random_state=seed + attempts)
                 .copy()
                 .reset_index(drop=True)
             )
-            shuffled = batch["epitope"].values.copy()
+            shuffled = batch["epitope"].to_numpy(dtype=object, copy=True)
             rng.shuffle(shuffled)
             batch["epitope"] = shuffled
             keys = list(zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False))
-            mask = [(k not in pos_keys) and (k not in collected_keys) for k in keys]
-            batch = batch[mask]
-            for k in zip(batch["cdr3a"], batch["cdr3b"], batch["epitope"], strict=False):
+            batch["_negative_key"] = keys
+            batch = batch[~batch["_negative_key"].isin(pos_keys)]
+            batch = batch[~batch["_negative_key"].isin(collected_keys)]
+            batch = batch.drop_duplicates(subset=["_negative_key"])
+            for k in batch["_negative_key"]:
                 collected_keys.add(k)
+            batch = batch.drop(columns=["_negative_key"])
             collected.append(batch)
             attempts += 1
 
         neg_df = pd.concat(collected, ignore_index=True).head(n_neg)
+        if len(neg_df) != n_neg:
+            raise RuntimeError(
+                "Negative sampling did not reach the requested 1:1 target: "
+                f"generated {len(neg_df)} of {n_neg} after {attempts} rounds"
+            )
         neg_df["label"] = 0
 
         logger.info(
@@ -157,7 +185,7 @@ def _generate_negatives(
     else:
         raise ValueError(f"Unknown negative sampling strategy: {strategy}")
 
-    return pd.concat([positives, neg_df], ignore_index=True)
+    return ensure_artifact_ids(pd.concat([positives, neg_df], ignore_index=True))
 
 
 def integrate_databases(
@@ -220,6 +248,7 @@ def integrate_databases(
 
     train_df = pd.concat(training_dfs, ignore_index=True)
     train_df = _apply_filters(train_df, filters)
+    train_df = ensure_artifact_ids(train_df)
 
     # 3. Save paired data (before negative sampling) for stitchr
     paired_path = output_dir / "paired_tcr_epitope.tsv"
@@ -241,6 +270,7 @@ def integrate_databases(
     if validation_dfs:
         val_df = pd.concat(validation_dfs, ignore_index=True)
         val_df = _apply_filters(val_df, filters)
+        val_df = ensure_artifact_ids(val_df)
         val_with_neg = _generate_negatives(val_df, **negative_cfg)
         val_with_neg.to_csv(val_path, sep="\t", index=False)
         logger.info(f"Saved validation data: {val_path} ({len(val_with_neg)} rows)")
@@ -252,12 +282,17 @@ def integrate_databases(
     generate_data_report(train_df, stats_dir, title="Training Data Report")
 
     # 7. Save integration summary
+    validation_rows = len(val_with_neg) if validation_dfs else 0
+    validation_positives = int((val_with_neg["label"] == 1).sum()) if validation_dfs else 0
+    validation_negatives = int((val_with_neg["label"] == 0).sum()) if validation_dfs else 0
     summary = {
         "databases": list(merged_dfs.keys()),
         "training_rows": len(train_with_neg),
         "training_positives": int((train_with_neg["label"] == 1).sum()),
         "training_negatives": int((train_with_neg["label"] == 0).sum()),
-        "validation_rows": len(val_df) if validation_dfs else 0,
+        "validation_rows": validation_rows,
+        "validation_positives": validation_positives,
+        "validation_negatives": validation_negatives,
         "unique_epitopes": int(train_df["epitope"].nunique()),
         "unique_cdr3a": int(train_df["cdr3a"].nunique()),
         "unique_cdr3b": int(train_df["cdr3b"].nunique()),
@@ -265,6 +300,15 @@ def integrate_databases(
     }
     with open(output_dir / "integration_summary.json", "w") as fh:
         json.dump(summary, fh, indent=2)
+
+    write_run_metadata(
+        output_dir,
+        stage="integration",
+        source_files=sorted(path for path in input_dir.glob("*") if path.is_file()),
+        configuration={"filters": filters, "negative_sampling": negative_cfg},
+        seed=negative_cfg.get("seed", 42),
+    )
+    write_artifact_manifest(output_dir)
 
     logger.info(
         f"Data integration complete. Training: {len(train_with_neg)}, "

@@ -18,7 +18,12 @@ process RUN_STITCHR {
 
     script:
     """
-    tcr-predict stitchr -i ${paired_data} -o data/processed/tcr_full_length.tsv
+    tcr-predict -c ${config} stitchr -i ${paired_data} -o tcr_full_length.tsv
+    """
+
+    stub:
+    """
+    touch tcr_full_length.tsv
     """
 }
 

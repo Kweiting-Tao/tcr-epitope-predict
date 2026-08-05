@@ -1,6 +1,8 @@
 """Tests for data cleaning functions."""
 
-from tcr_epitope.data.cleaners import normalize_cdr3, normalize_hla, normalize_vj_gene
+import pandas as pd
+
+from tcr_epitope.data.cleaners import clean_iedb, normalize_cdr3, normalize_hla, normalize_vj_gene
 
 
 class TestNormalizeCdr3:
@@ -58,3 +60,24 @@ class TestNormalizeVjGene:
 
     def test_empty(self):
         assert normalize_vj_gene("") is None
+
+
+def test_clean_iedb_keeps_only_human_alpha_beta_pairs():
+    base = {
+        "Receptor - Type": "alphabeta",
+        "Chain 1 - Type": "alpha",
+        "Chain 2 - Type": "beta",
+        "Chain 1 - Organism IRI": "http://purl.obolibrary.org/obo/NCBITaxon_9606",
+        "Chain 2 - Organism IRI": "http://purl.obolibrary.org/obo/NCBITaxon_9606",
+        "Chain 1 - CDR3 Curated": "CAVRDSNYQLIW",
+        "Chain 2 - CDR3 Curated": "CASSIRSSYEQYF",
+        "Epitope - Name": "GILGFVFTL",
+        "Assay - MHC Allele Names": "HLA-A*02:01",
+    }
+    mouse = dict(base)
+    mouse["Chain 1 - Organism IRI"] = "http://purl.obolibrary.org/obo/NCBITaxon_10090"
+
+    cleaned = clean_iedb(pd.DataFrame([base, mouse]))
+
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["epitope"] == "GILGFVFTL"

@@ -262,6 +262,33 @@ def clean_iedb(df: pd.DataFrame) -> pd.DataFrame:
     # Strip quotes from column names (IEDB TSV uses quoted headers)
     df.columns = [c.strip().strip('"') for c in df.columns]
 
+    # Keep human paired alpha/beta receptors before projecting to the common
+    # schema.  The full IEDB export also contains mouse and gamma/delta rows.
+    receptor_type = next(
+        (c for c in df.columns if c.lower() == "receptor - type"), None
+    )
+    chain1_type = next((c for c in df.columns if c.lower() == "chain 1 - type"), None)
+    chain2_type = next((c for c in df.columns if c.lower() == "chain 2 - type"), None)
+    chain1_org = next(
+        (c for c in df.columns if c.lower() == "chain 1 - organism iri"), None
+    )
+    chain2_org = next(
+        (c for c in df.columns if c.lower() == "chain 2 - organism iri"), None
+    )
+    if receptor_type:
+        df = df[df[receptor_type].astype(str).str.lower().eq("alphabeta")]
+    if chain1_type and chain2_type:
+        df = df[
+            df[chain1_type].astype(str).str.lower().eq("alpha")
+            & df[chain2_type].astype(str).str.lower().eq("beta")
+        ]
+    if chain1_org and chain2_org:
+        human = "NCBITaxon_9606"
+        df = df[
+            df[chain1_org].astype(str).str.contains(human, na=False)
+            & df[chain2_org].astype(str).str.contains(human, na=False)
+        ]
+
     # Build column mapping by fuzzy matching
     col_map = {
         "Chain 1 - CDR3 Curated": "cdr3a",

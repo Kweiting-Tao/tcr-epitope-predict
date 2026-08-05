@@ -19,7 +19,12 @@ process RUN_EMBEDDING {
 
     script:
     """
-    tcr-predict embed -i ${processed_data} -o data/results/embeddings -c ${config}
+    tcr-predict -c ${config} embed -i ${processed_data} -o embeddings
+    """
+
+    stub:
+    """
+    mkdir -p embeddings
     """
 }
 

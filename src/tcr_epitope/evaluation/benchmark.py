@@ -62,8 +62,7 @@ def run_benchmark(
     # Load results
     results_path = results_dir / "model_results.csv"
     if not results_path.exists():
-        logger.error(f"Results not found: {results_path}")
-        return pd.DataFrame()
+        raise FileNotFoundError(f"Results not found: {results_path}")
 
     df = pd.read_csv(results_path)
     logger.info(f"Loaded {len(df)} model evaluations")
